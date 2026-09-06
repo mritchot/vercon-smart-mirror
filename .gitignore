@@ -9,6 +9,9 @@ TODO.md
 TODOARCHIVE.md
 MEMORYARCHIVE.md
 
+# Handoff prompts and working notes
+cc-prompts/
+
 # Device recon dumps and partition images: local only
 recon/
 backups/
