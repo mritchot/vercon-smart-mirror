@@ -1,0 +1,229 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@200;300;400;500&family=M+PLUS+1+Code:wght@300;400&display=swap">
+  <style>
+    body { margin: 0; background: #000000; }
+    a { color: #efe9da; } a:hover { color: #c1503c; }
+    @keyframes a-clock { 0%, 25% { transform: scale(1); } 35%, 70% { transform: scale(0.3636) translate(0px, -22px); } 80%, 100% { transform: scale(1); } }
+    @keyframes a-out { 0%, 25% { opacity: 1; transform: translateY(0px); } 35%, 70% { opacity: 0; transform: translateY(-16px); } 80%, 100% { opacity: 1; transform: translateY(0px); } }
+    @keyframes g-in { 0%, 30% { opacity: 0; transform: translateY(24px); } 40%, 66% { opacity: 1; transform: translateY(0px); } 76%, 100% { opacity: 0; transform: translateY(24px); } }
+    .a-clock { animation: a-clock 8s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
+    .a-out { animation: a-out 8s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
+    .g-in { animation: g-in 8s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
+  </style>
+</helmet>
+<div style="position: relative; width: 1920px; height: 1080px; background: #000000; font-family: 'IBM Plex Mono', ui-monospace, monospace; overflow: hidden; box-sizing: border-box;">
+  <div class="a-clock" style="position: absolute; left: 96px; top: 72px; font-size: 176px; font-weight: 300; line-height: 1; letter-spacing: -4px; color: #efe9da; transform-origin: 0px 0px;">19:42</div>
+  <div class="a-out" style="position: absolute; left: 96px; top: 264px; display: flex; align-items: baseline; gap: 24px;">
+    <div style="font-size: 44px; font-weight: 300; line-height: 1; letter-spacing: 2px; color: #d9d2c0;">2026.09.06</div>
+    <div style="font-size: 22px; letter-spacing: 7px; color: rgba(217,210,192,0.62);">SUN</div>
+  </div>
+  <div class="a-out" style="position: absolute; left: 96px; top: 348px; width: 620px; height: 1px; background: rgba(217,210,192,0.22);"></div>
+  <div class="a-out" style="position: absolute; left: 96px; top: 384px; display: flex; align-items: center; gap: 32px;">
+    <div style="font-size: 96px; font-weight: 300; line-height: 1; letter-spacing: -2px; color: #efe9da;">31°</div>
+    <div style="display: flex; flex-direction: column; gap: 10px;">
+      <div style="font-size: 26px; letter-spacing: 5px; color: #d9d2c0;">PARTLY CLOUDY 薄曇</div>
+      <div style="font-size: 22px; letter-spacing: 5px; color: rgba(217,210,192,0.62); white-space: nowrap;">H 33° / L 26° · SINGAPORE</div>
+    </div>
+  </div>
+  <div class="a-out" style="position: absolute; left: 96px; top: 520px; width: 620px; height: 1px; background: rgba(217,210,192,0.22);"></div>
+  <div class="a-out" style="position: absolute; left: 96px; top: 556px; display: flex; flex-direction: column; gap: 12px;">
+    <div style="font-size: 22px; letter-spacing: 6px; color: rgba(217,210,192,0.62); margin-bottom: 6px;">今日 · TODAY</div>
+    <div style="display: flex; align-items: center; gap: 20px; width: 684px;">
+      <div style="width: 12px; height: 12px; background: #efe9da; transform: rotate(45deg); flex: none;"></div>
+      <div style="width: 100px; flex: none; font-size: 26px; letter-spacing: 2px; color: rgba(217,210,192,0.62);">19:30</div>
+      <div style="flex: 1 1 0px; min-width: 0px; font-size: 30px; letter-spacing: 1px; color: #efe9da; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Dinner · Tiong Bahru</div>
+      <div style="flex: none; font-size: 18px; letter-spacing: 5px; color: rgba(217,210,192,0.40);">PERSONAL</div>
+    </div>
+    <div style="display: flex; align-items: center; gap: 20px; width: 684px;">
+      <div style="width: 12px; height: 12px; flex: none;"></div>
+      <div style="width: 100px; flex: none; font-size: 26px; letter-spacing: 2px; color: rgba(217,210,192,0.62);">21:00</div>
+      <div style="flex: 1 1 0px; min-width: 0px; font-size: 30px; letter-spacing: 1px; color: #d9d2c0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Call with Montreal</div>
+      <div style="flex: none; font-size: 18px; letter-spacing: 5px; color: rgba(217,210,192,0.40);">WORK</div>
+    </div>
+    <div style="font-size: 22px; letter-spacing: 6px; color: rgba(217,210,192,0.62); margin-bottom: 6px; margin-top: 20px;">明日 · TOMORROW</div>
+    <div style="display: flex; align-items: center; gap: 20px; width: 684px;">
+      <div style="width: 12px; height: 12px; flex: none;"></div>
+      <div style="width: 100px; flex: none; font-size: 26px; letter-spacing: 2px; color: rgba(217,210,192,0.62);">08:30</div>
+      <div style="flex: 1 1 0px; min-width: 0px; font-size: 30px; letter-spacing: 1px; color: #d9d2c0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Gym</div>
+      <div style="flex: none; font-size: 18px; letter-spacing: 5px; color: rgba(217,210,192,0.40);">PERSONAL</div>
+    </div>
+    <div style="display: flex; align-items: center; gap: 20px; width: 684px;">
+      <div style="width: 12px; height: 12px; flex: none;"></div>
+      <div style="width: 100px; flex: none; font-size: 26px; letter-spacing: 2px; color: rgba(217,210,192,0.62);">10:00</div>
+      <div style="flex: 1 1 0px; min-width: 0px; font-size: 30px; letter-spacing: 1px; color: #d9d2c0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Sprint planning</div>
+      <div style="flex: none; font-size: 18px; letter-spacing: 5px; color: rgba(217,210,192,0.40);">WORK</div>
+    </div>
+    <div style="display: flex; align-items: center; gap: 20px; width: 684px;">
+      <div style="width: 12px; height: 12px; flex: none;"></div>
+      <div style="width: 100px; flex: none; font-size: 26px; letter-spacing: 2px; color: rgba(217,210,192,0.62);">13:00</div>
+      <div style="flex: 1 1 0px; min-width: 0px; font-size: 30px; letter-spacing: 1px; color: #d9d2c0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Dentist · Novena</div>
+      <div style="flex: none; font-size: 18px; letter-spacing: 5px; color: rgba(217,210,192,0.40);">PERSONAL</div>
+    </div>
+    <div style="font-size: 20px; letter-spacing: 6px; color: rgba(217,210,192,0.40); margin-top: 22px;">14日 · TAP FOR 14 DAYS</div>
+  </div>
+  <div class="a-out" style="position: absolute; left: 800px; top: 72px; display: flex; gap: 16px;">
+    <div style="font-family: 'M PLUS 1 Code', 'IBM Plex Mono', monospace; font-weight: 300; font-size: 60px; line-height: 1; letter-spacing: 10px; color: #efe9da; writing-mode: vertical-rl; text-orientation: upright;">こんばんは</div>
+    <div style="font-size: 20px; letter-spacing: 6px; color: rgba(217,210,192,0.62); writing-mode: vertical-rl; text-orientation: mixed; padding-top: 4px;">GOOD EVENING · 接続確立</div>
+  </div>
+  <div class="g-in" style="position: absolute; left: 320px; top: 76px; display: flex; align-items: baseline; gap: 24px;">
+    <div style="font-size: 24px; letter-spacing: 6px; color: rgba(217,210,192,0.62);">2026.09.06 SUN</div>
+    <div style="font-size: 22px; letter-spacing: 6px; color: rgba(217,210,192,0.40);">14日 · NEXT 14 DAYS</div>
+  </div>
+  <div class="g-in" style="position: absolute; right: 96px; top: 64px; display: flex; flex-direction: column; align-items: flex-end; gap: 12px;">
+    <div style="display: flex; align-items: center; gap: 12px;">
+      <div style="display: flex; align-items: center; gap: 14px; height: 52px; padding: 0px 22px; border: 1px solid rgba(217,210,192,0.55); box-sizing: border-box;">
+        <div style="width: 12px; height: 12px; background: #efe9da; transform: rotate(45deg); flex: none;"></div>
+        <div style="font-size: 22px; letter-spacing: 6px; color: #efe9da;">ALL</div>
+      </div>
+      <div style="display: flex; align-items: center; height: 52px; padding: 0px 22px; border: 1px solid rgba(217,210,192,0.22); box-sizing: border-box;">
+        <div style="font-size: 22px; letter-spacing: 6px; color: rgba(217,210,192,0.62);">PERSONAL</div>
+      </div>
+      <div style="display: flex; align-items: center; height: 52px; padding: 0px 22px; border: 1px solid rgba(217,210,192,0.22); box-sizing: border-box;">
+        <div style="font-size: 22px; letter-spacing: 6px; color: rgba(217,210,192,0.62);">WORK</div>
+      </div>
+    </div>
+    <div style="font-size: 20px; letter-spacing: 5px; color: rgba(217,210,192,0.40);">AUTO · PERSONAL AFTER 19:00 + WEEKENDS</div>
+  </div>
+  <div class="g-in" style="position: absolute; left: 96px; right: 96px; top: 184px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 96px;">
+    <div style="display: flex; flex-direction: column; gap: 22px;">
+      <div style="display: flex; flex-direction: column; gap: 8px;">
+        <div style="font-size: 22px; letter-spacing: 6px; color: rgba(217,210,192,0.62);">月 · MON 09.07</div>
+        <div style="display: flex; align-items: center; gap: 20px; width: 816px;">
+          <div style="width: 96px; flex: none; font-size: 24px; letter-spacing: 2px; color: rgba(217,210,192,0.62);">08:30</div>
+          <div style="flex: 1 1 0px; min-width: 0px; font-size: 28px; letter-spacing: 1px; color: #d9d2c0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Gym</div>
+          <div style="flex: none; font-size: 18px; letter-spacing: 5px; color: rgba(217,210,192,0.40);">PERSONAL</div>
+        </div>
+        <div style="display: flex; align-items: center; gap: 20px; width: 816px;">
+          <div style="width: 96px; flex: none; font-size: 24px; letter-spacing: 2px; color: rgba(217,210,192,0.62);">10:00</div>
+          <div style="flex: 1 1 0px; min-width: 0px; font-size: 28px; letter-spacing: 1px; color: #d9d2c0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Sprint planning</div>
+          <div style="flex: none; font-size: 18px; letter-spacing: 5px; color: rgba(217,210,192,0.40);">WORK</div>
+        </div>
+        <div style="display: flex; align-items: center; gap: 20px; width: 816px;">
+          <div style="width: 96px; flex: none; font-size: 24px; letter-spacing: 2px; color: rgba(217,210,192,0.62);">13:00</div>
+          <div style="flex: 1 1 0px; min-width: 0px; font-size: 28px; letter-spacing: 1px; color: #d9d2c0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Dentist · Novena</div>
+          <div style="flex: none; font-size: 18px; letter-spacing: 5px; color: rgba(217,210,192,0.40);">PERSONAL</div>
+        </div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px;">
+        <div style="font-size: 22px; letter-spacing: 6px; color: rgba(217,210,192,0.62);">火 · TUE 09.08</div>
+        <div style="display: flex; align-items: center; gap: 20px; width: 816px;">
+          <div style="width: 96px; flex: none; font-size: 24px; letter-spacing: 2px; color: rgba(217,210,192,0.62);">19:00</div>
+          <div style="flex: 1 1 0px; min-width: 0px; font-size: 28px; letter-spacing: 1px; color: #d9d2c0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Climbing</div>
+          <div style="flex: none; font-size: 18px; letter-spacing: 5px; color: rgba(217,210,192,0.40);">PERSONAL</div>
+        </div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px;">
+        <div style="font-size: 22px; letter-spacing: 6px; color: rgba(217,210,192,0.62);">水 · WED 09.09</div>
+        <div style="display: flex; align-items: center; gap: 20px; width: 816px;">
+          <div style="width: 96px; flex: none; font-size: 24px; letter-spacing: 2px; color: rgba(217,210,192,0.62);">14:00</div>
+          <div style="flex: 1 1 0px; min-width: 0px; font-size: 28px; letter-spacing: 1px; color: #d9d2c0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Design review</div>
+          <div style="flex: none; font-size: 18px; letter-spacing: 5px; color: rgba(217,210,192,0.40);">WORK</div>
+        </div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px;">
+        <div style="font-size: 22px; letter-spacing: 6px; color: rgba(217,210,192,0.62);">木 · THU 09.10</div>
+        <div style="display: flex; align-items: center; gap: 20px; width: 816px;">
+          <div style="width: 96px; flex: none; font-size: 24px; letter-spacing: 2px; color: rgba(217,210,192,0.62);">12:30</div>
+          <div style="flex: 1 1 0px; min-width: 0px; font-size: 28px; letter-spacing: 1px; color: #d9d2c0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Lunch · Katong</div>
+          <div style="flex: none; font-size: 18px; letter-spacing: 5px; color: rgba(217,210,192,0.40);">PERSONAL</div>
+        </div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px;">
+        <div style="font-size: 22px; letter-spacing: 6px; color: rgba(217,210,192,0.62);">金 · FRI 09.11</div>
+        <div style="display: flex; align-items: center; gap: 20px; width: 816px;">
+          <div style="width: 96px; flex: none; font-size: 24px; letter-spacing: 2px; color: rgba(217,210,192,0.62);">16:00</div>
+          <div style="flex: 1 1 0px; min-width: 0px; font-size: 28px; letter-spacing: 1px; color: #d9d2c0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Quarterly review</div>
+          <div style="flex: none; font-size: 18px; letter-spacing: 5px; color: rgba(217,210,192,0.40);">WORK</div>
+        </div>
+        <div style="display: flex; align-items: center; gap: 20px; width: 816px;">
+          <div style="width: 96px; flex: none; font-size: 24px; letter-spacing: 2px; color: rgba(217,210,192,0.62);">18:30</div>
+          <div style="flex: 1 1 0px; min-width: 0px; font-size: 28px; letter-spacing: 1px; color: #d9d2c0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Drinks · Duxton</div>
+          <div style="flex: none; font-size: 18px; letter-spacing: 5px; color: rgba(217,210,192,0.40);">PERSONAL</div>
+        </div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px;">
+        <div style="font-size: 22px; letter-spacing: 6px; color: rgba(217,210,192,0.62);">土 · SAT 09.12</div>
+        <div style="display: flex; align-items: center; gap: 20px; width: 816px;">
+          <div style="width: 96px; flex: none; font-size: 24px; letter-spacing: 2px; color: rgba(217,210,192,0.62);">10:00</div>
+          <div style="flex: 1 1 0px; min-width: 0px; font-size: 28px; letter-spacing: 1px; color: #d9d2c0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Market · Tekka</div>
+          <div style="flex: none; font-size: 18px; letter-spacing: 5px; color: rgba(217,210,192,0.40);">PERSONAL</div>
+        </div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px;">
+        <div style="font-size: 22px; letter-spacing: 6px; color: rgba(217,210,192,0.62);">日 · SUN 09.13</div>
+        <div style="display: flex; align-items: center; gap: 20px; width: 816px;">
+          <div style="width: 96px; flex: none; font-size: 24px; letter-spacing: 2px; color: rgba(217,210,192,0.62);">16:00</div>
+          <div style="flex: 1 1 0px; min-width: 0px; font-size: 28px; letter-spacing: 1px; color: #d9d2c0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Football</div>
+          <div style="flex: none; font-size: 18px; letter-spacing: 5px; color: rgba(217,210,192,0.40);">PERSONAL</div>
+        </div>
+      </div>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 22px;">
+      <div style="display: flex; flex-direction: column; gap: 8px;">
+        <div style="font-size: 22px; letter-spacing: 6px; color: rgba(217,210,192,0.62);">月 · MON 09.14</div>
+        <div style="display: flex; align-items: center; gap: 20px; width: 816px;">
+          <div style="width: 96px; flex: none; font-size: 24px; letter-spacing: 2px; color: rgba(217,210,192,0.62);">07:00</div>
+          <div style="flex: 1 1 0px; min-width: 0px; font-size: 28px; letter-spacing: 1px; color: #d9d2c0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Flight · Changi T3</div>
+          <div style="flex: none; font-size: 18px; letter-spacing: 5px; color: rgba(217,210,192,0.40);">PERSONAL</div>
+        </div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px;">
+        <div style="font-size: 22px; letter-spacing: 6px; color: rgba(217,210,192,0.62);">火 · TUE 09.15</div>
+        <div style="font-size: 26px; letter-spacing: 2px; color: rgba(217,210,192,0.30);">—</div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px;">
+        <div style="font-size: 22px; letter-spacing: 6px; color: rgba(217,210,192,0.62);">水 · WED 09.16</div>
+        <div style="display: flex; align-items: center; gap: 20px; width: 816px;">
+          <div style="width: 96px; flex: none; font-size: 24px; letter-spacing: 2px; color: rgba(217,210,192,0.62);">11:00</div>
+          <div style="flex: 1 1 0px; min-width: 0px; font-size: 28px; letter-spacing: 1px; color: #d9d2c0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Team lunch</div>
+          <div style="flex: none; font-size: 18px; letter-spacing: 5px; color: rgba(217,210,192,0.40);">WORK</div>
+        </div>
+        <div style="display: flex; align-items: center; gap: 20px; width: 816px;">
+          <div style="width: 96px; flex: none; font-size: 24px; letter-spacing: 2px; color: rgba(217,210,192,0.62);">19:30</div>
+          <div style="flex: 1 1 0px; min-width: 0px; font-size: 28px; letter-spacing: 1px; color: #d9d2c0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Dinner</div>
+          <div style="flex: none; font-size: 18px; letter-spacing: 5px; color: rgba(217,210,192,0.40);">PERSONAL</div>
+        </div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px;">
+        <div style="font-size: 22px; letter-spacing: 6px; color: rgba(217,210,192,0.62);">木 · THU 09.17</div>
+        <div style="font-size: 26px; letter-spacing: 2px; color: rgba(217,210,192,0.30);">—</div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px;">
+        <div style="font-size: 22px; letter-spacing: 6px; color: rgba(217,210,192,0.62);">金 · FRI 09.18</div>
+        <div style="display: flex; align-items: center; gap: 20px; width: 816px;">
+          <div style="width: 96px; flex: none; font-size: 24px; letter-spacing: 2px; color: rgba(217,210,192,0.62);">20:00</div>
+          <div style="flex: 1 1 0px; min-width: 0px; font-size: 28px; letter-spacing: 1px; color: #d9d2c0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Concert · Esplanade</div>
+          <div style="flex: none; font-size: 18px; letter-spacing: 5px; color: rgba(217,210,192,0.40);">PERSONAL</div>
+        </div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px;">
+        <div style="font-size: 22px; letter-spacing: 6px; color: rgba(217,210,192,0.62);">土 · SAT 09.19</div>
+        <div style="display: flex; align-items: center; gap: 20px; width: 816px;">
+          <div style="width: 96px; flex: none; font-size: 24px; letter-spacing: 2px; color: rgba(217,210,192,0.62);">09:00</div>
+          <div style="flex: 1 1 0px; min-width: 0px; font-size: 28px; letter-spacing: 1px; color: #d9d2c0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Hike · MacRitchie</div>
+          <div style="flex: none; font-size: 18px; letter-spacing: 5px; color: rgba(217,210,192,0.40);">PERSONAL</div>
+        </div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px;">
+        <div style="font-size: 22px; letter-spacing: 6px; color: rgba(217,210,192,0.62);">日 · SUN 09.20</div>
+        <div style="display: flex; align-items: center; gap: 20px; width: 816px;">
+          <div style="width: 96px; flex: none; font-size: 24px; letter-spacing: 2px; color: rgba(217,210,192,0.62);">11:00</div>
+          <div style="flex: 1 1 0px; min-width: 0px; font-size: 28px; letter-spacing: 1px; color: #d9d2c0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Brunch</div>
+          <div style="flex: none; font-size: 18px; letter-spacing: 5px; color: rgba(217,210,192,0.40);">PERSONAL</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="g-in" style="position: absolute; left: 96px; bottom: 56px; font-size: 20px; letter-spacing: 6px; color: rgba(217,210,192,0.40);">SWIPE · 次の2週間 · TAP CLOCK TO RETURN</div>
+</div>
+</x-dc>
+</body>
+</html>

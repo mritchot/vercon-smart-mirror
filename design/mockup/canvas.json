@@ -1,0 +1,56 @@
+{
+  "artboards": [
+    {
+      "file": "Main.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 1920,
+      "h": 1080,
+      "title": "Column, day"
+    },
+    {
+      "file": "Night.dc.html",
+      "x": 2040,
+      "y": 0,
+      "w": 1920,
+      "h": 1080,
+      "title": "Column, night red"
+    },
+    {
+      "file": "Idle.dc.html",
+      "x": 4080,
+      "y": 0,
+      "w": 1920,
+      "h": 1080,
+      "title": "Idle: manual or phone away"
+    },
+    {
+      "file": "Agenda.dc.html",
+      "x": 0,
+      "y": 1240,
+      "w": 1920,
+      "h": 1080,
+      "title": "14-day agenda"
+    },
+    {
+      "file": "Expand.dc.html",
+      "x": 2040,
+      "y": 1240,
+      "w": 1920,
+      "h": 1080,
+      "title": "Expand and collapse (animated, 8 s loop)"
+    }
+  ],
+  "annotations": [
+    {
+      "id": "brief",
+      "x": 0,
+      "y": -400,
+      "w": 720,
+      "text": "Round 3, 06-09-2026, signed off. Left column is the design; type B (Plex Mono Light + M PLUS 1 Code) throughout. The right side of the glass stays clear for the intercom app.\n\nGreeting bands: おはよう 06:45, こんにちは 11:00, こんばんは 17:00, おやすみ 22:00. Night red runs 21:00 to 06:45.\n\nEvery event carries a PERSONAL or WORK tag. The 14-day view has one selector: ALL, PERSONAL, WORK. A schedule sets the default (personal after 19:00 and on weekends); a tap overrides until the next boundary.\n\nIdle keeps clock, date, and weather. It comes on when the phone leaves the Wi-Fi, or by a long-press anywhere for guests; long-press again to return.\n\nThe Expand board loops: tap the agenda and the clock shrinks into a header while weather, greeting, and the short list fade out and the two-week grid rises in. Tap the clock to collapse.\n\nEvents and weather are sample data."
+    }
+  ],
+  "launch": {
+    "view": "canvas"
+  }
+}
