@@ -19,3 +19,14 @@ backups/
 # Secrets
 .env
 .dev.vars
+
+# Android and Gradle
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.kotlin/
+captures/
+*.keystore
+*.jks
