@@ -49,7 +49,17 @@ private const val REFRESH_MS = 10L * 60_000L
 private const val RETRY_MS = 2L * 60_000L
 private const val RELAUNCH_AFTER_FAILURES = 4
 private const val WINDOW_DAYS = 15L
-private const val MAIN_ROW_BUDGET = 6
+/*
+ * Main-screen agenda: the column starts at y=508 and must end above the 24 px bottom
+ * margin, so 548 px hold the two section labels, the footer, and MAIN_ROW_BUDGET rows.
+ * Measured boxes are about 1.3 times the type size: a 20 px row is 26 px, so twelve rows
+ * at an 8 px gap plus the labels end near y=1036.
+ */
+private const val MAIN_ROW_BUDGET = 12
+private const val MAIN_TITLE = 20
+private const val MAIN_LABEL = 15
+private const val MAIN_TIME_WIDTH = 72
+private const val MAIN_ROW_GAP = 8
 private const val DAY_ROW_CAP = 4
 private const val GRID_HEIGHT = 800
 private const val PAGE_DAYS = 7
@@ -160,20 +170,23 @@ private fun Diamond(color: Color?, size: Int = 12, outline: Color? = null) {
 }
 
 @Composable
-private fun EventRow(e: Event, p: Palette, next: Boolean, width: Int, titleSize: Int, timeWidth: Int, marker: Boolean) {
-    Row(Modifier.width(width.dp), horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (marker) Diamond(if (next) p.hi else null)
+private fun EventRow(
+    e: Event, p: Palette, next: Boolean, width: Int, titleSize: Int, timeWidth: Int, marker: Boolean,
+    gap: Int = 20, calSize: Int = 16, diamond: Int = 12,
+) {
+    Row(Modifier.width(width.dp), horizontalArrangement = Arrangement.spacedBy(gap.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (marker) Diamond(if (next) p.hi else null, size = diamond)
         Label(timeLabel(e), size = titleSize - 4, color = p.dim, spacing = 2f, modifier = Modifier.width(timeWidth.dp))
         Box(Modifier.weight(1f)) {
             Label(e.summary, size = titleSize, color = if (next) p.hi else p.fg, spacing = 1f, ellipsis = true)
         }
-        Label(e.cal.name, size = 16, color = p.faint, spacing = 5f)
+        Label(e.cal.name, size = calSize, color = p.faint, spacing = 5f)
     }
 }
 
 @Composable
-private fun SectionLabel(text: String, p: Palette, topGap: Int = 0) {
-    Label(text, size = 20, color = p.dim, spacing = 6f, modifier = Modifier.padding(top = topGap.dp, bottom = 6.dp))
+private fun SectionLabel(text: String, p: Palette, topGap: Int = 0, size: Int = 20) {
+    Label(text, size = size, color = p.dim, spacing = 6f, modifier = Modifier.padding(top = topGap.dp, bottom = 6.dp))
 }
 
 /** Today's remaining events and tomorrow's, inside a fixed row budget. */
@@ -191,19 +204,19 @@ fun AgendaShort(events: List<Event>, now: ZonedDateTime, p: Palette, modifier: M
     val next = todayRows.firstOrNull()
 
     Column(modifier.width(COLUMN.dp).pointerInput(Unit) { detectTapGestures(onTap = { onTap() }, onLongPress = { onLongPress() }) },
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SectionLabel("今日 · TODAY", p)
-        if (showToday.isEmpty()) Label("—", size = 24, color = p.faint, spacing = 2f, modifier = Modifier.padding(start = 32.dp))
-        for (e in showToday) EventRow(e, p, e === next, COLUMN, 27, 92, marker = true)
-        SectionLabel("明日 · TOMORROW", p, topGap = 20)
-        if (showTomorrow.isEmpty()) Label(if (more > 0) "" else "—", size = 24, color = p.faint, spacing = 2f, modifier = Modifier.padding(start = 32.dp))
-        for (e in showTomorrow) EventRow(e, p, false, COLUMN, 27, 92, marker = true)
+        verticalArrangement = Arrangement.spacedBy(MAIN_ROW_GAP.dp)) {
+        SectionLabel("今日 · TODAY", p, size = MAIN_LABEL)
+        if (showToday.isEmpty()) Label("—", size = 18, color = p.faint, spacing = 2f, modifier = Modifier.padding(start = 24.dp))
+        for (e in showToday) EventRow(e, p, e === next, COLUMN, MAIN_TITLE, MAIN_TIME_WIDTH, marker = true, gap = 16, calSize = 12, diamond = 9)
+        SectionLabel("明日 · TOMORROW", p, topGap = 16, size = MAIN_LABEL)
+        if (showTomorrow.isEmpty() && more == 0) Label("—", size = 18, color = p.faint, spacing = 2f, modifier = Modifier.padding(start = 24.dp))
+        for (e in showTomorrow) EventRow(e, p, false, COLUMN, MAIN_TITLE, MAIN_TIME_WIDTH, marker = true, gap = 16, calSize = 12, diamond = 9)
         if (more > 0) {
             val overflowDay = if (todayRows.size > showToday.size) today else today.plusDays(1)
-            Label("+$more MORE · TAP · 全部", size = 20, color = p.faint, spacing = 6f,
-                modifier = Modifier.padding(top = 22.dp, start = 152.dp).pointerInput(overflowDay) { detectTapGestures(onTap = { onDay(overflowDay) }) })
+            Label("+$more MORE · TAP · 全部", size = MAIN_LABEL, color = p.faint, spacing = 5f,
+                modifier = Modifier.padding(top = 16.dp, start = 113.dp).pointerInput(overflowDay) { detectTapGestures(onTap = { onDay(overflowDay) }) })
         } else {
-            Label("14日 · TAP FOR 14 DAYS", size = 20, color = p.faint, spacing = 6f, modifier = Modifier.padding(top = 22.dp))
+            Label("14日 · TAP FOR 14 DAYS", size = MAIN_LABEL, color = p.faint, spacing = 5f, modifier = Modifier.padding(top = 16.dp))
         }
     }
 }
