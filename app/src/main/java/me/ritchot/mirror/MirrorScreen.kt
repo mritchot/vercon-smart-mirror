@@ -39,7 +39,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,7 +55,6 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 
@@ -120,11 +118,9 @@ fun MirrorScreen() {
     }
     val currentCorner by rememberUpdatedState(cornerTap)
 
-    var lightOn by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { lightOn = Light.isOn() }
-    val scope = rememberCoroutineScope()
+    var lightOn by remember { mutableStateOf(Light.isOn()) }
     val toggleLight: () -> Unit = {
-        scope.launch { Light.set(!lightOn)?.let { lightOn = it } }
+        Light.set(!lightOn)?.let { lightOn = it }
     }
     val currentToggleLight by rememberUpdatedState(toggleLight)
     var manualMode by remember { mutableStateOf<Mode?>(null) }
