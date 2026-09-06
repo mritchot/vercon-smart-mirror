@@ -69,7 +69,8 @@ run packages-system.txt pm list packages -s
 run packages-third-party.txt pm list packages -3
 run packages-disabled.txt pm list packages -d
 run packages-of-interest.txt 'pm list packages | grep -iE "vercon|veui|mirror|launcher|home|doorbird|fermax|ota|update|fota|gms|gsf|vending|kiosk|sip|voip|intercom"'
-run device-owners.txt dpm list-owners
+# `dpm list-owners` arrived in Android 12; older builds get the dumpsys view.
+run device-owners.txt 'o=$(dpm list-owners 2>&1); if echo "$o" | grep -q "unknown command"; then dumpsys device_policy | grep -iE "Device Owner|Profile Owner|Enabled Device Admins|^ {4}[a-zA-Z0-9_.]+/" | head -20; else echo "$o"; fi'
 run features.txt pm list features
 run users.txt pm list users
 
@@ -117,7 +118,7 @@ adb shell id >>"$out/adb-root.txt" 2>&1
   sed -n '2,$p' "$out/props-key.txt" | grep -E '^(ro.product.model|ro.board.platform|ro.build.type|ro.build.tags|ro.debuggable|ro.secure|ro.build.version.release|ro.build.version.security_patch|ro.build.display.id|ro.build.fingerprint|ro.boot.verifiedbootstate|ro.boot.flash.locked|sys.usb.state)='
   echo
   echo "HOME (revert target): $(sed -n '3,$p' "$out/home-activity.txt" | tr -d '\r')"
-  echo "device owners: $(sed -n '3,$p' "$out/device-owners.txt" | tr -d '\r' | tr '\n' ' ')"
+  echo "device owners: $(sed -n '3,$p' "$out/device-owners.txt" | tr -d '\r' | grep -v 'unknown command' | tr '\n' ' ')"
   echo "wm: $(sed -n '3,$p' "$out/wm-size.txt" | tr -d '\r' | tr '\n' ' ') $(sed -n '3,$p' "$out/wm-density.txt" | tr -d '\r' | tr '\n' ' ')"
   echo "adb root: $(tail -n 2 "$out/adb-root.txt" | tr -d '\r' | tr '\n' ' ')"
   echo "third-party packages: $(sed -n '3,$p' "$out/packages-third-party.txt" | wc -l | tr -d ' ')"
