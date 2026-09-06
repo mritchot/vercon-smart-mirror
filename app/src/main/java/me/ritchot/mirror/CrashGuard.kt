@@ -14,22 +14,32 @@ import kotlin.system.exitProcess
  * and exit cleanly instead of showing the crash dialog.
  */
 object CrashGuard {
+    private var app: Context? = null
+
     fun install(context: Context) {
-        val app = context.applicationContext
+        app = context.applicationContext
         Thread.setDefaultUncaughtExceptionHandler { _, error ->
             Log.e("Mirror", "uncaught error, relaunching", error)
+            relaunch()
+        }
+    }
+
+    /** Schedules a fresh start in two seconds and ends this process. */
+    fun relaunch() {
+        val ctx = app
+        if (ctx != null) {
             try {
-                val intent = Intent(app, MainActivity::class.java)
+                val intent = Intent(ctx, MainActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
                 val pending = PendingIntent.getActivity(
-                    app, 0, intent, PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                    ctx, 0, intent, PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                 )
-                val alarms = app.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+                val alarms = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
                 alarms.set(AlarmManager.RTC, System.currentTimeMillis() + 2000L, pending)
             } catch (_: Throwable) {
             }
-            Process.killProcess(Process.myPid())
-            exitProcess(10)
         }
+        Process.killProcess(Process.myPid())
+        exitProcess(10)
     }
 }

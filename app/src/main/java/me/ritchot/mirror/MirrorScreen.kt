@@ -65,7 +65,8 @@ fun MirrorScreen() {
     val now by rememberNow()
     val weather by rememberWeather()
     var refreshKey by remember { mutableIntStateOf(0) }
-    val calendar by rememberCalendar(store, refreshKey)
+    val networkVersion by rememberNetworkVersion()
+    val calendar by rememberCalendar(store, refreshKey, networkVersion)
 
     val feedsVersion by FeedsBus.version.collectAsState()
     val phoneIp = remember(feedsVersion) { store.phoneIp() }

@@ -47,6 +47,7 @@ class CalendarState(val events: List<Event>, val status: List<FeedStatus>, val l
 
 private const val REFRESH_MS = 10L * 60_000L
 private const val RETRY_MS = 2L * 60_000L
+private const val RELAUNCH_AFTER_FAILURES = 4
 private const val WINDOW_DAYS = 15L
 private const val MAIN_ROW_BUDGET = 6
 private const val DAY_ROW_CAP = 4
@@ -70,10 +71,11 @@ private fun rowCapFor(counts: List<Int>): Int {
 
 /** Fetches every configured feed on a timer; [refreshKey] forces a run. */
 @Composable
-fun rememberCalendar(store: ConfigStore, refreshKey: Int): State<CalendarState> {
+fun rememberCalendar(store: ConfigStore, refreshKey: Int, networkVersion: Int): State<CalendarState> {
     val state = remember { mutableStateOf(CalendarState(emptyList(), emptyList(), null)) }
     val feedsVersion by FeedsBus.version.collectAsState()
-    LaunchedEffect(refreshKey, feedsVersion) {
+    LaunchedEffect(refreshKey, feedsVersion, networkVersion) {
+        var failures = 0
         while (isActive) {
             val now = ZonedDateTime.now()
             val from = now.toLocalDate().atStartOfDay(now.zone)
@@ -102,6 +104,13 @@ fun rememberCalendar(store: ConfigStore, refreshKey: Int): State<CalendarState> 
                 }
             }
             state.value = CalendarState(events.sortedBy { it.start.toInstant() }, status, ZonedDateTime.now())
+            failures = if (anyFailed) failures + 1 else 0
+            // A process can keep failing name resolution long after Wi-Fi returns;
+            // a relaunch is the one cure seen to work, so take it after repeated failures.
+            if (failures >= RELAUNCH_AFTER_FAILURES && status.any { it.error == "UnknownHostException" }) {
+                Log.w("Mirror", "feeds unresolved $failures times, relaunching")
+                CrashGuard.relaunch()
+            }
             delay(if (anyFailed) RETRY_MS else REFRESH_MS)
         }
     }
