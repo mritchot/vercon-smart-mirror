@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
@@ -24,6 +26,8 @@ import java.time.format.DateTimeFormatter
 fun ConfigScreen(
     cfg: ConfigValues,
     status: List<FeedStatus>,
+    presence: PresenceState,
+    phoneIp: String?,
     importResult: String?,
     p: Palette,
     onChange: (ConfigValues) -> Unit,
@@ -35,7 +39,7 @@ fun ConfigScreen(
         Label("設定", size = 44, color = p.hi, weight = FontWeight.Light, family = MPlusCode)
         Label("CONFIG · 設定は保存されます", size = 22, color = p.dim, spacing = 6f, modifier = Modifier.padding(bottom = 6.dp))
     }
-    Column(Modifier.padding(start = 96.dp, top = 168.dp, end = 96.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+    Column(Modifier.padding(start = 96.dp, top = 168.dp, end = 96.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Section("WORK CALENDAR HIDDEN · 仕事カレンダー非表示", p)
         StepperRow("FROM", p,
             DAY_SHORT[cfg.hideFromDay - 1], { onChange(cfg.copy(hideFromDay = cycleDay(cfg.hideFromDay, -1))) }, { onChange(cfg.copy(hideFromDay = cycleDay(cfg.hideFromDay, 1))) },
@@ -48,6 +52,21 @@ fun ConfigScreen(
             formatMinutes(cfg.nightStartMin), { onChange(cfg.copy(nightStartMin = cycleMin(cfg.nightStartMin, -15))) }, { onChange(cfg.copy(nightStartMin = cycleMin(cfg.nightStartMin, 15))) })
         StepperRow("UNTIL", p, null, {}, {},
             formatMinutes(cfg.nightEndMin), { onChange(cfg.copy(nightEndMin = cycleMin(cfg.nightEndMin, -15))) }, { onChange(cfg.copy(nightEndMin = cycleMin(cfg.nightEndMin, 15))) })
+        Section("PRESENCE · 在宅", p)
+        Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
+            Label("PHONE", size = 22, color = p.fg, spacing = 6f, modifier = Modifier.width(180.dp))
+            val seen = presence.lastSeen?.format(DateTimeFormatter.ofPattern("HH:mm"))
+            Label(
+                when {
+                    phoneIp == null -> "NOT SET"
+                    presence.present -> "HOME" + (seen?.let { " · SEEN $it" } ?: " · WAITING")
+                    else -> "AWAY" + (seen?.let { " · LAST SEEN $it" } ?: " · NEVER SEEN")
+                },
+                size = 22, color = p.dim, spacing = 3f,
+            )
+        }
+        StepperRow("AWAY IN", p, null, {}, {},
+            "${cfg.awayMinutes} MIN", { onChange(cfg.copy(awayMinutes = (cfg.awayMinutes - 1).coerceIn(1, 30))) }, { onChange(cfg.copy(awayMinutes = (cfg.awayMinutes + 1).coerceIn(1, 30))) })
         Section("FEEDS · カレンダー", p)
         for (cal in Cal.entries) {
             val st = status.firstOrNull { it.cal == cal }
@@ -61,7 +80,7 @@ fun ConfigScreen(
                 Label(text, size = 22, color = p.dim, spacing = 3f)
             }
         }
-        Label("FEEDS ARE SET OVER ADB · SET_FEEDS BROADCAST", size = 18, color = p.faint, spacing = 5f)
+        Label("FEEDS AND PHONE ARE SET OVER ADB · SET_FEEDS BROADCAST", size = 18, color = p.faint, spacing = 5f)
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             Button("REFRESH NOW", p, onRefresh)
             if (importResult != null) Label(importResult, size = 20, color = p.faint, spacing = 4f, modifier = Modifier.align(Alignment.CenterVertically))
@@ -75,19 +94,22 @@ private fun cycleMin(m: Int, by: Int): Int = ((m + by) % 1440 + 1440) % 1440
 
 @Composable
 private fun Section(text: String, p: Palette) {
-    Label(text, size = 20, color = p.faint, spacing = 6f, modifier = Modifier.padding(top = 8.dp))
+    Label(text, size = 20, color = p.faint, spacing = 6f, modifier = Modifier.padding(top = 2.dp))
 }
 
+// Pointer handlers capture a lambda once; these read the latest one on each tap.
 @Composable
 private fun StepButton(text: String, p: Palette, onTap: () -> Unit) {
-    Box(Modifier.size(64.dp).border(1.dp, p.rule).pointerInput(Unit) { detectTapGestures(onTap = { onTap() }) }, contentAlignment = Alignment.Center) {
+    val current by rememberUpdatedState(onTap)
+    Box(Modifier.size(64.dp).border(1.dp, p.rule).pointerInput(Unit) { detectTapGestures(onTap = { current() }) }, contentAlignment = Alignment.Center) {
         Label(text, size = 30, color = p.hi, weight = FontWeight.Light)
     }
 }
 
 @Composable
 private fun Button(text: String, p: Palette, onTap: () -> Unit) {
-    Box(Modifier.height(64.dp).border(1.dp, p.box).padding(horizontal = 28.dp).pointerInput(Unit) { detectTapGestures(onTap = { onTap() }) }, contentAlignment = Alignment.Center) {
+    val current by rememberUpdatedState(onTap)
+    Box(Modifier.height(64.dp).border(1.dp, p.box).padding(horizontal = 28.dp).pointerInput(Unit) { detectTapGestures(onTap = { current() }) }, contentAlignment = Alignment.Center) {
         Label(text, size = 22, color = p.hi, spacing = 6f)
     }
 }

@@ -12,6 +12,7 @@ data class ConfigValues(
     val hideToMin: Int = 19 * 60,
     val nightStartMin: Int = 21 * 60,
     val nightEndMin: Int = 6 * 60 + 45,
+    val awayMinutes: Int = 5,
 )
 
 class ConfigStore(context: Context) {
@@ -24,6 +25,7 @@ class ConfigStore(context: Context) {
         hideToMin = prefs.getInt("hide_to_min", 19 * 60),
         nightStartMin = prefs.getInt("night_start", 21 * 60),
         nightEndMin = prefs.getInt("night_end", 6 * 60 + 45),
+        awayMinutes = prefs.getInt("away_minutes", 5),
     )
 
     fun save(c: ConfigValues) {
@@ -31,6 +33,7 @@ class ConfigStore(context: Context) {
             .putInt("hide_from_day", c.hideFromDay).putInt("hide_from_min", c.hideFromMin)
             .putInt("hide_to_day", c.hideToDay).putInt("hide_to_min", c.hideToMin)
             .putInt("night_start", c.nightStartMin).putInt("night_end", c.nightEndMin)
+            .putInt("away_minutes", c.awayMinutes)
             .apply()
     }
 
@@ -38,6 +41,12 @@ class ConfigStore(context: Context) {
     fun feedUrl(cal: Cal): String? = prefs.getString("feed_" + cal.name, null)
     fun setFeedUrl(cal: Cal, url: String?) {
         prefs.edit().putString("feed_" + cal.name, url).apply()
+    }
+
+    /** The phone's reserved LAN address, a device identifier kept off the repo. */
+    fun phoneIp(): String? = prefs.getString("phone_ip", null)
+    fun setPhoneIp(ip: String?) {
+        prefs.edit().putString("phone_ip", ip).apply()
     }
 }
 

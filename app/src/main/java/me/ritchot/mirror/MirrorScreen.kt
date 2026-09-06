@@ -25,11 +25,13 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 
@@ -51,7 +54,7 @@ private const val MAINTENANCE_TAPS = 13
 private val HHMM: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 private val YMD: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy.MM.dd")
 
-private enum class View { MAIN, AGENDA, CONFIG }
+private enum class View { MAIN, AGENDA, DAY, CONFIG }
 
 @Composable
 fun MirrorScreen() {
@@ -63,12 +66,21 @@ fun MirrorScreen() {
     var refreshKey by remember { mutableIntStateOf(0) }
     val calendar by rememberCalendar(store, refreshKey)
 
+    val feedsVersion by FeedsBus.version.collectAsState()
+    val phoneIp = remember(feedsVersion) { store.phoneIp() }
+    val presence by rememberPresence(phoneIp, cfg.awayMinutes)
+
     var view by remember { mutableStateOf(View.MAIN) }
-    var idle by remember { mutableStateOf(false) }
+    var manualIdle by remember { mutableStateOf(false) }
+    var flash by remember { mutableStateOf<String?>(null) }
+    val autoIdle = presence.configured && !presence.present
+    val idle = manualIdle || autoIdle
     var manualMode by remember { mutableStateOf<Mode?>(null) }
     var manualUntil by remember { mutableStateOf<ZonedDateTime?>(null) }
     var importResult by remember { mutableStateOf<String?>(null) }
     var agendaPage by remember { mutableIntStateOf(0) }
+    var dayShown by remember { mutableStateOf(now.toLocalDate()) }
+    var dayFrom by remember { mutableStateOf(View.AGENDA) }
 
     val night = isNight(now, cfg)
     val p = if (night) NightPalette else DayPalette
@@ -76,29 +88,33 @@ fun MirrorScreen() {
     val manualActive = manualMode != null && manualUntil?.isAfter(now) == true
     val mode = if (manualActive) manualMode!! else if (workHidden(now, cfg)) Mode.PERSONAL else Mode.ALL
     val events = calendar.events.inMode(mode)
-    val toggleIdle = { idle = !idle; if (idle) view = View.MAIN }
+    // Into idle: always. Out of idle: only while the phone answers on the Wi-Fi.
+    // Reads state at call time: pointer handlers capture this lambda once.
+    val toggleIdle: () -> Unit = {
+        val idleNow = manualIdle || (presence.configured && !presence.present)
+        if (!idleNow) {
+            manualIdle = true
+            view = View.MAIN
+        } else if (presence.present || !presence.configured) {
+            manualIdle = false
+        } else {
+            flash = "PHONE NOT DETECTED · 電話が見つかりません"
+        }
+    }
+    val currentToggle by rememberUpdatedState(toggleIdle)
+    LaunchedEffect(flash) {
+        if (flash != null) {
+            delay(3000L)
+            flash = null
+        }
+    }
 
     NightBrightness(night)
 
     Box(
         Modifier.fillMaxSize().background(Color.Black)
-            .pointerInput(Unit) { detectTapGestures(onLongPress = { toggleIdle() }) },
+            .pointerInput(Unit) { detectTapGestures(onLongPress = { currentToggle() }) },
     ) {
-        // The clock is one element in every view; it shrinks into the agenda header.
-        val small = view != View.MAIN
-        val scale by animateFloatAsState(if (small) 64f / 176f else 1f, tween(450), label = "clock")
-        val top by animateFloatAsState(if (small) 64f else 72f, tween(450), label = "clockTop")
-        Label(
-            now.format(HHMM), size = 176, weight = FontWeight.Light, color = p.hi, spacing = -4f,
-            modifier = Modifier.offset(96.dp, top.dp)
-                .graphicsLayer { scaleX = scale; scaleY = scale; transformOrigin = TransformOrigin(0f, 0f) }
-                .clockTaps(
-                    onTap = { if (view != View.MAIN) view = View.MAIN },
-                    countMaintenance = view == View.MAIN,
-                    onLongPress = toggleIdle,
-                ),
-        )
-
         MainBlocks(visible = view == View.MAIN) {
             Row(Modifier.offset(96.dp, 264.dp)) {
                 Label(now.format(YMD), size = 44, weight = FontWeight.Light, color = p.fg, spacing = 2f, modifier = Modifier.alignByBaseline())
@@ -118,13 +134,15 @@ fun MirrorScreen() {
             }
             Rule(p, top = 520)
             if (idle) {
-                Label("IDLE · 長押しで戻る · LONG-PRESS TO RETURN", size = 20, color = p.faint, spacing = 6f,
+                val hint = flash ?: if (autoIdle) "留守 · PHONE AWAY" else "IDLE · 長押しで戻る · LONG-PRESS TO RETURN"
+                Label(hint, size = 20, color = p.faint, spacing = 6f,
                     modifier = Modifier.align(Alignment.BottomStart).offset(96.dp, (-56).dp))
             }
         }
 
         MainBlocks(visible = view == View.MAIN && !idle) {
-            AgendaShort(events, now, p, Modifier.offset(96.dp, 556.dp), onTap = { agendaPage = 0; view = View.AGENDA }, onLongPress = toggleIdle)
+            AgendaShort(events, now, p, Modifier.offset(96.dp, 556.dp), onTap = { agendaPage = 0; view = View.AGENDA }, onLongPress = { currentToggle() },
+                onDay = { d -> dayShown = d; dayFrom = View.MAIN; view = View.DAY })
             VerticalGreeting(greeting, night, p, Modifier.offset(800.dp, 72.dp))
         }
 
@@ -139,20 +157,53 @@ fun MirrorScreen() {
                     onPage = { agendaPage = it },
                     onMode = { m -> manualMode = m; manualUntil = nextScheduleBoundary(now, cfg) },
                     onConfig = { view = View.CONFIG },
+                    onDay = { d -> dayShown = d; dayFrom = View.AGENDA; view = View.DAY },
                 )
+            }
+        }
+
+        AnimatedVisibility(
+            visible = view == View.DAY,
+            enter = fadeIn(tween(350, delayMillis = 80)) + slideInVertically(tween(350, delayMillis = 80)) { 24 },
+            exit = fadeOut(tween(200)) + slideOutVertically(tween(200)) { 24 },
+        ) {
+            Box(Modifier.fillMaxSize()) {
+                DayView(events, dayShown, now, p, onDay = { d -> dayShown = d })
             }
         }
 
         AnimatedVisibility(visible = view == View.CONFIG, enter = fadeIn(tween(300)), exit = fadeOut(tween(200))) {
             Box(Modifier.fillMaxSize()) {
                 ConfigScreen(
-                    cfg, calendar.status, importResult, p,
+                    cfg, calendar.status, presence, phoneIp, importResult, p,
                     onChange = { c -> cfg = c; store.save(c) },
                     onRefresh = { refreshKey++; importResult = "REFRESHING" },
                     onBack = { view = View.AGENDA },
                 )
             }
         }
+
+        // The clock is one element in every view and is composed last so it sits
+        // above the agenda, day, and config layers: a tap on it always lands.
+        val small = view != View.MAIN
+        val scale by animateFloatAsState(if (small) 64f / 176f else 1f, tween(450), label = "clock")
+        val top by animateFloatAsState(if (small) 64f else 72f, tween(450), label = "clockTop")
+        Label(
+            now.format(HHMM), size = 176, weight = FontWeight.Light, color = p.hi, spacing = -4f,
+            modifier = Modifier.offset(96.dp, top.dp)
+                .graphicsLayer { scaleX = scale; scaleY = scale; transformOrigin = TransformOrigin(0f, 0f) }
+                .clockTaps(
+                    onTap = {
+                        view = when (view) {
+                            View.DAY -> dayFrom
+                            View.CONFIG -> View.AGENDA
+                            else -> View.MAIN
+                        }
+                    },
+                    countMaintenance = view == View.MAIN,
+                    onLongPress = { currentToggle() },
+                ),
+        )
     }
 }
 

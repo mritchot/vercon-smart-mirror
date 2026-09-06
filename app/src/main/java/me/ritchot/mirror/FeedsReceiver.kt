@@ -17,6 +17,9 @@ object FeedsBus {
  *   adb shell am broadcast -a me.ritchot.mirror.SET_FEEDS \
  *     -n me.ritchot.mirror/.FeedsReceiver --es personal <url> --es work <url>
  *
+ * The phone's reserved address for presence travels the same way: --es phone <ip>.
+ * An empty value clears any of the three.
+ *
  * The receiver is guarded by android.permission.DUMP, which the ADB shell holds
  * and ordinary apps cannot obtain, so nothing else on the device can call it.
  */
@@ -33,6 +36,13 @@ class FeedsReceiver : BroadcastReceiver() {
             } else if (url.startsWith("https://")) {
                 store.setFeedUrl(cal, url)
                 changed++
+            }
+        }
+        intent.getStringExtra("phone")?.trim()?.let { ip ->
+            if (ip.isEmpty()) {
+                store.setPhoneIp(null); changed++
+            } else if (Regex("[0-9]{1,3}([.][0-9]{1,3}){3}").matches(ip)) {
+                store.setPhoneIp(ip); changed++
             }
         }
         Log.i("Mirror", "feeds set: $changed")
