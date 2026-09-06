@@ -1,0 +1,73 @@
+package me.ritchot.mirror
+
+import android.content.Context
+import java.time.DayOfWeek
+import java.time.ZonedDateTime
+
+/** Everything the config panel can change. Minutes are minutes after midnight; days use DayOfWeek values, Monday = 1. */
+data class ConfigValues(
+    val hideFromDay: Int = DayOfWeek.FRIDAY.value,
+    val hideFromMin: Int = 16 * 60,
+    val hideToDay: Int = DayOfWeek.SUNDAY.value,
+    val hideToMin: Int = 19 * 60,
+    val nightStartMin: Int = 21 * 60,
+    val nightEndMin: Int = 6 * 60 + 45,
+)
+
+class ConfigStore(context: Context) {
+    private val prefs = context.getSharedPreferences("mirror", Context.MODE_PRIVATE)
+
+    fun load(): ConfigValues = ConfigValues(
+        hideFromDay = prefs.getInt("hide_from_day", 5),
+        hideFromMin = prefs.getInt("hide_from_min", 16 * 60),
+        hideToDay = prefs.getInt("hide_to_day", 7),
+        hideToMin = prefs.getInt("hide_to_min", 19 * 60),
+        nightStartMin = prefs.getInt("night_start", 21 * 60),
+        nightEndMin = prefs.getInt("night_end", 6 * 60 + 45),
+    )
+
+    fun save(c: ConfigValues) {
+        prefs.edit()
+            .putInt("hide_from_day", c.hideFromDay).putInt("hide_from_min", c.hideFromMin)
+            .putInt("hide_to_day", c.hideToDay).putInt("hide_to_min", c.hideToMin)
+            .putInt("night_start", c.nightStartMin).putInt("night_end", c.nightEndMin)
+            .apply()
+    }
+
+    /** Feed addresses are secrets: stored here, never logged, never shown in full. */
+    fun feedUrl(cal: Cal): String? = prefs.getString("feed_" + cal.name, null)
+    fun setFeedUrl(cal: Cal, url: String?) {
+        prefs.edit().putString("feed_" + cal.name, url).apply()
+    }
+}
+
+/** Minutes since Monday 00:00, the unit the weekly window is measured in. */
+private fun weekMinutes(day: Int, min: Int): Int = (day - 1) * 1440 + min
+private fun weekMinutes(t: ZonedDateTime): Int = weekMinutes(t.dayOfWeek.value, t.hour * 60 + t.minute)
+
+/** True while the work calendar is inside its hidden window. */
+fun workHidden(t: ZonedDateTime, c: ConfigValues): Boolean {
+    val from = weekMinutes(c.hideFromDay, c.hideFromMin)
+    val to = weekMinutes(c.hideToDay, c.hideToMin)
+    val now = weekMinutes(t)
+    return if (from <= to) now in from until to else now >= from || now < to
+}
+
+/** The next moment the window opens or closes, when a manual choice hands back to the schedule. */
+fun nextScheduleBoundary(t: ZonedDateTime, c: ConfigValues): ZonedDateTime {
+    val now = weekMinutes(t)
+    val marks = listOf(weekMinutes(c.hideFromDay, c.hideFromMin), weekMinutes(c.hideToDay, c.hideToMin))
+    val ahead = marks.map { m -> if (m > now) m - now else m - now + 7 * 1440 }.min()
+    return t.withSecond(0).withNano(0).plusMinutes(ahead.toLong())
+}
+
+fun isNight(t: ZonedDateTime, c: ConfigValues): Boolean {
+    val m = t.hour * 60 + t.minute
+    return if (c.nightStartMin <= c.nightEndMin) m in c.nightStartMin until c.nightEndMin
+    else m >= c.nightStartMin || m < c.nightEndMin
+}
+
+fun formatMinutes(min: Int): String = "%02d:%02d".format(min / 60, min % 60)
+
+val DAY_SHORT = listOf("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN")
+val DAY_KANJI = listOf("月", "火", "水", "木", "金", "土", "日")

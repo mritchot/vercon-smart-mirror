@@ -28,5 +28,14 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+
+        <receiver
+            android:name=".FeedsReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP">
+            <intent-filter>
+                <action android:name="me.ritchot.mirror.SET_FEEDS" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

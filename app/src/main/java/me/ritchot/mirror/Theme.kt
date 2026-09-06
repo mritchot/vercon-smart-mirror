@@ -1,9 +1,9 @@
 package me.ritchot.mirror
 
 import androidx.compose.ui.graphics.Color
-import java.time.LocalTime
+import java.time.ZonedDateTime
 
-class Palette(val hi: Color, val fg: Color, val dim: Color, val faint: Color, val rule: Color)
+class Palette(val hi: Color, val fg: Color, val dim: Color, val faint: Color, val rule: Color, val box: Color)
 
 val DayPalette = Palette(
     hi = Color(0xFFEFE9DA),
@@ -11,6 +11,7 @@ val DayPalette = Palette(
     dim = Color(0x9ED9D2C0),
     faint = Color(0x66D9D2C0),
     rule = Color(0x38D9D2C0),
+    box = Color(0x8CD9D2C0),
 )
 
 val NightPalette = Palette(
@@ -19,20 +20,15 @@ val NightPalette = Palette(
     dim = Color(0x8CB5462F),
     faint = Color(0x66B5462F),
     rule = Color(0x38B5462F),
+    box = Color(0x8CB5462F),
 )
-
-val NIGHT_START: LocalTime = LocalTime.of(21, 0)
-val NIGHT_END: LocalTime = LocalTime.of(6, 45)
-
-fun isNight(t: LocalTime): Boolean = !t.isBefore(NIGHT_START) || t.isBefore(NIGHT_END)
 
 class Greeting(val kana: String, val english: String)
 
-/** Time bands: morning 06:45, afternoon 11:00, evening 17:00, night 21:00. */
-fun greetingFor(t: LocalTime): Greeting = when {
-    t.isBefore(NIGHT_END) -> Greeting("おやすみ", "GOOD NIGHT")
-    t.isBefore(LocalTime.of(11, 0)) -> Greeting("おはよう", "GOOD MORNING")
-    t.isBefore(LocalTime.of(17, 0)) -> Greeting("こんにちは", "GOOD AFTERNOON")
-    t.isBefore(NIGHT_START) -> Greeting("こんばんは", "GOOD EVENING")
-    else -> Greeting("おやすみ", "GOOD NIGHT")
+/** Night follows the configured window; the day bands are fixed at 11:00 and 17:00. */
+fun greetingFor(t: ZonedDateTime, c: ConfigValues): Greeting = when {
+    isNight(t, c) -> Greeting("おやすみ", "GOOD NIGHT")
+    t.hour < 11 -> Greeting("おはよう", "GOOD MORNING")
+    t.hour < 17 -> Greeting("こんにちは", "GOOD AFTERNOON")
+    else -> Greeting("こんばんは", "GOOD EVENING")
 }

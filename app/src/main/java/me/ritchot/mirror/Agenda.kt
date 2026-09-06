@@ -1,0 +1,272 @@
+package me.ritchot.mirror
+
+import android.util.Log
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import java.time.LocalDate
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+
+enum class Mode { ALL, PERSONAL, WORK }
+
+class CalendarState(val events: List<Event>, val status: List<FeedStatus>, val loadedAt: ZonedDateTime?)
+
+private const val REFRESH_MS = 10L * 60_000L
+private const val RETRY_MS = 2L * 60_000L
+private const val WINDOW_DAYS = 15L
+private const val MAIN_ROW_BUDGET = 6
+private const val DAY_ROW_CAP = 4
+private const val GRID_HEIGHT = 800
+private const val PAGE_DAYS = 7
+
+/**
+ * The largest per-day row cap whose column still fits the panel. Heights are the
+ * measured text boxes (about 1.3 times the type size), not the nominal sizes.
+ */
+private fun rowCapFor(counts: List<Int>): Int {
+    for (cap in DAY_ROW_CAP downTo 1) {
+        var h = (counts.size - 1) * 22
+        for (n in counts) {
+            h += 29 + (if (n == 0) 42 else minOf(n, cap) * 44) + (if (n > cap) 34 else 0)
+        }
+        if (h <= GRID_HEIGHT) return cap
+    }
+    return 1
+}
+
+/** Fetches every configured feed on a timer; [refreshKey] forces a run. */
+@Composable
+fun rememberCalendar(store: ConfigStore, refreshKey: Int): State<CalendarState> {
+    val state = remember { mutableStateOf(CalendarState(emptyList(), emptyList(), null)) }
+    val feedsVersion by FeedsBus.version.collectAsState()
+    LaunchedEffect(refreshKey, feedsVersion) {
+        while (isActive) {
+            val now = ZonedDateTime.now()
+            val from = now.toLocalDate().atStartOfDay(now.zone)
+            val to = from.plusDays(WINDOW_DAYS)
+            val events = ArrayList<Event>()
+            val status = ArrayList<FeedStatus>()
+            var anyFailed = false
+            for (cal in Cal.entries) {
+                val url = store.feedUrl(cal)
+                if (url == null) {
+                    status.add(FeedStatus(cal, false, null, 0, null))
+                    continue
+                }
+                try {
+                    val got = fetchEvents(url, cal, from, to)
+                    events.addAll(got)
+                    status.add(FeedStatus(cal, true, ZonedDateTime.now(), got.size, null))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    anyFailed = true
+                    Log.w("Mirror", "feed ${cal.name} failed: ${e.javaClass.simpleName}")
+                    val previous = state.value.status.firstOrNull { it.cal == cal }
+                    status.add(FeedStatus(cal, true, previous?.lastOk, previous?.count ?: 0, e.javaClass.simpleName))
+                    events.addAll(state.value.events.filter { it.cal == cal })
+                }
+            }
+            state.value = CalendarState(events.sortedBy { it.start.toInstant() }, status, ZonedDateTime.now())
+            delay(if (anyFailed) RETRY_MS else REFRESH_MS)
+        }
+    }
+    return state
+}
+
+fun List<Event>.inMode(mode: Mode): List<Event> = when (mode) {
+    Mode.ALL -> this
+    Mode.PERSONAL -> filter { it.cal == Cal.PERSONAL }
+    Mode.WORK -> filter { it.cal == Cal.WORK }
+}
+
+private val HHMM: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+private val MMDD: DateTimeFormatter = DateTimeFormatter.ofPattern("MM.dd")
+
+private fun timeLabel(e: Event): String = if (e.allDay) "終日" else e.start.format(HHMM)
+
+private fun dayLabel(d: LocalDate): String =
+    DAY_KANJI[d.dayOfWeek.value - 1] + " · " + DAY_SHORT[d.dayOfWeek.value - 1] + " " + d.format(MMDD)
+
+@Composable
+private fun Diamond(color: Color?, size: Int = 12, outline: Color? = null) {
+    val base = Modifier.size(size.dp).rotate(45f)
+    Box(
+        when {
+            color != null -> base.background(color)
+            outline != null -> base.border(1.dp, outline)
+            else -> base
+        },
+    )
+}
+
+@Composable
+private fun EventRow(e: Event, p: Palette, next: Boolean, width: Int, titleSize: Int, timeWidth: Int, marker: Boolean) {
+    Row(Modifier.width(width.dp), horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (marker) Diamond(if (next) p.hi else null)
+        Label(timeLabel(e), size = titleSize - 4, color = p.dim, spacing = 2f, modifier = Modifier.width(timeWidth.dp))
+        Box(Modifier.weight(1f)) {
+            Label(e.summary, size = titleSize, color = if (next) p.hi else p.fg, spacing = 1f, ellipsis = true)
+        }
+        Label(e.cal.name, size = 18, color = p.faint, spacing = 5f)
+    }
+}
+
+@Composable
+private fun SectionLabel(text: String, p: Palette, topGap: Int = 0) {
+    Label(text, size = 22, color = p.dim, spacing = 6f, modifier = Modifier.padding(top = topGap.dp, bottom = 6.dp))
+}
+
+/** Today's remaining events and tomorrow's, inside a fixed row budget. */
+@Composable
+fun AgendaShort(events: List<Event>, now: ZonedDateTime, p: Palette, modifier: Modifier, onTap: () -> Unit, onLongPress: () -> Unit) {
+    val today = now.toLocalDate()
+    val tomorrowStart = today.plusDays(1).atStartOfDay(now.zone)
+    val dayAfterStart = tomorrowStart.plusDays(1)
+    val todayRows = events.filter { it.end.isAfter(now) && it.start.isBefore(tomorrowStart) }
+    val tomorrowRows = events.filter { !it.start.isBefore(tomorrowStart) && it.start.isBefore(dayAfterStart) }
+    val total = todayRows.size + tomorrowRows.size
+    val showToday = todayRows.take(MAIN_ROW_BUDGET)
+    val showTomorrow = tomorrowRows.take(MAIN_ROW_BUDGET - showToday.size)
+    val more = total - showToday.size - showTomorrow.size
+    val next = todayRows.firstOrNull()
+
+    Column(modifier.width(COLUMN.dp).pointerInput(Unit) { detectTapGestures(onTap = { onTap() }, onLongPress = { onLongPress() }) },
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SectionLabel("今日 · TODAY", p)
+        if (showToday.isEmpty()) Label("—", size = 26, color = p.faint, spacing = 2f, modifier = Modifier.padding(start = 32.dp))
+        for (e in showToday) EventRow(e, p, e === next, COLUMN, 30, 100, marker = true)
+        SectionLabel("明日 · TOMORROW", p, topGap = 20)
+        if (showTomorrow.isEmpty()) Label(if (more > 0) "" else "—", size = 26, color = p.faint, spacing = 2f, modifier = Modifier.padding(start = 32.dp))
+        for (e in showTomorrow) EventRow(e, p, false, COLUMN, 30, 100, marker = true)
+        val tail = if (more > 0) "+$more MORE · 14日" else "14日 · TAP FOR 14 DAYS"
+        Label(tail, size = 20, color = p.faint, spacing = 6f, modifier = Modifier.padding(top = 22.dp, start = if (more > 0) 152.dp else 0.dp))
+    }
+}
+
+@Composable
+private fun Chip(text: String, on: Boolean, p: Palette, onTap: () -> Unit) {
+    Row(
+        Modifier.height(52.dp).border(1.dp, if (on) p.box else p.rule).padding(horizontal = 22.dp)
+            .pointerInput(on) { detectTapGestures(onTap = { onTap() }) },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        if (on) Diamond(p.hi)
+        Label(text, size = 22, color = if (on) p.hi else p.dim, spacing = 6f)
+    }
+}
+
+/** Fourteen days from today as two pages of one week, four days left and three right. */
+@Composable
+fun AgendaFull(
+    events: List<Event>,
+    now: ZonedDateTime,
+    p: Palette,
+    mode: Mode,
+    manual: Boolean,
+    cfg: ConfigValues,
+    page: Int,
+    onPage: (Int) -> Unit,
+    onMode: (Mode) -> Unit,
+    onConfig: () -> Unit,
+) {
+    val today = now.toLocalDate()
+    val days = (0 until 2 * PAGE_DAYS).map { today.plusDays(it.toLong()) }
+    val byDay = HashMap<LocalDate, MutableList<Event>>()
+    for (e in events) {
+        var d = e.start.toLocalDate()
+        val last = e.end.minusNanos(1).toLocalDate()
+        while (!d.isAfter(last)) {
+            if (d in days) byDay.getOrPut(d) { ArrayList() }.add(e)
+            d = d.plusDays(1)
+        }
+    }
+    val boundary = nextScheduleBoundary(now, cfg)
+    val hint = if (manual) "MANUAL · AUTO RESUMES " + DAY_SHORT[boundary.dayOfWeek.value - 1] + " " + boundary.format(HHMM)
+    else "AUTO · WORK HIDDEN " + DAY_SHORT[cfg.hideFromDay - 1] + " " + formatMinutes(cfg.hideFromMin) + " – " + DAY_SHORT[cfg.hideToDay - 1] + " " + formatMinutes(cfg.hideToMin)
+    val shown = days.subList(page * PAGE_DAYS, page * PAGE_DAYS + PAGE_DAYS)
+    val first = shown.first().format(MMDD)
+    val last = shown.last().format(MMDD)
+
+    Box(
+        Modifier.fillMaxSize().padding(start = 96.dp, end = 96.dp).pointerInput(page) {
+            var drag = 0f
+            detectHorizontalDragGestures(
+                onDragStart = { drag = 0f },
+                onDragEnd = {
+                    if (drag < -120f && page == 0) onPage(1)
+                    if (drag > 120f && page == 1) onPage(0)
+                },
+            ) { change, amount -> drag += amount; change.consume() }
+        },
+    ) {
+        Row(Modifier.offset(x = 224.dp, y = 76.dp), horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.Bottom) {
+            Label(today.format(DateTimeFormatter.ofPattern("yyyy.MM.dd")) + " " + DAY_SHORT[today.dayOfWeek.value - 1], size = 24, color = p.dim, spacing = 6f)
+            Label((if (page == 0) "今週 · THIS WEEK" else "来週 · NEXT WEEK") + " · $first – $last", size = 22, color = p.faint, spacing = 6f)
+            Row(Modifier.padding(start = 8.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                for (i in 0..1) {
+                    Box(Modifier.size(28.dp).pointerInput(i) { detectTapGestures(onTap = { onPage(i) }) }, contentAlignment = Alignment.Center) {
+                        if (i == page) Diamond(p.hi) else Diamond(null, outline = p.dim)
+                    }
+                }
+            }
+        }
+        Column(Modifier.align(Alignment.TopEnd).offset(y = 64.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                for (m in Mode.entries) Chip(m.name, mode == m, p) { onMode(m) }
+            }
+            Label(hint, size = 20, color = p.faint, spacing = 5f)
+        }
+        Row(Modifier.offset(y = 184.dp), horizontalArrangement = Arrangement.spacedBy(96.dp)) {
+            for (part in listOf(shown.take(4), shown.drop(4))) {
+                val cap = rowCapFor(part.map { byDay[it].orEmpty().size })
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(22.dp)) {
+                    for (d in part) {
+                        val rows = byDay[d].orEmpty()
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Label(dayLabel(d), size = 22, color = p.dim, spacing = 6f)
+                            if (rows.isEmpty()) Label("—", size = 26, color = p.faint, spacing = 2f)
+                            for (e in rows.take(cap)) EventRow(e, p, false, 816, 28, 96, marker = false)
+                            if (rows.size > cap) Label("+${rows.size - cap}", size = 20, color = p.faint, spacing = 5f, modifier = Modifier.padding(start = 116.dp))
+                        }
+                    }
+                }
+            }
+        }
+        Label("SWIPE FOR THE OTHER WEEK · スワイプ · TAP CLOCK TO RETURN", size = 20, color = p.faint, spacing = 6f, modifier = Modifier.align(Alignment.BottomStart).offset(y = (-56).dp))
+        Label("CONFIG · 設定", size = 20, color = p.faint, spacing = 6f,
+            modifier = Modifier.align(Alignment.BottomEnd).offset(y = (-56).dp).pointerInput(Unit) { detectTapGestures(onTap = { onConfig() }) })
+        Spacer(Modifier)
+    }
+}

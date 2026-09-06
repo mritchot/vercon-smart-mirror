@@ -5,6 +5,13 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import android.view.WindowManager
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -15,123 +22,183 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.PlatformTextStyle
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
-import java.time.format.TextStyle as JavaTextStyle
-import java.util.Locale
 
 private const val MAINTENANCE_TAPS = 13
-
 private val HHMM: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 private val YMD: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy.MM.dd")
 
+private enum class View { MAIN, AGENDA, CONFIG }
+
 @Composable
 fun MirrorScreen() {
+    val context = LocalContext.current
+    val store = remember { ConfigStore(context) }
+    var cfg by remember { mutableStateOf(store.load()) }
     val now by rememberNow()
     val weather by rememberWeather()
-    val time = now.toLocalTime()
-    val night = isNight(time)
+    var refreshKey by remember { mutableIntStateOf(0) }
+    val calendar by rememberCalendar(store, refreshKey)
+
+    var view by remember { mutableStateOf(View.MAIN) }
+    var idle by remember { mutableStateOf(false) }
+    var manualMode by remember { mutableStateOf<Mode?>(null) }
+    var manualUntil by remember { mutableStateOf<ZonedDateTime?>(null) }
+    var importResult by remember { mutableStateOf<String?>(null) }
+    var agendaPage by remember { mutableIntStateOf(0) }
+
+    val night = isNight(now, cfg)
     val p = if (night) NightPalette else DayPalette
-    val greeting = greetingFor(time)
+    val greeting = greetingFor(now, cfg)
+    val manualActive = manualMode != null && manualUntil?.isAfter(now) == true
+    val mode = if (manualActive) manualMode!! else if (workHidden(now, cfg)) Mode.PERSONAL else Mode.ALL
+    val events = calendar.events.inMode(mode)
+    val toggleIdle = { idle = !idle; if (idle) view = View.MAIN }
 
     NightBrightness(night)
 
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
-        Label(now.format(HHMM), size = 176, weight = FontWeight.Light, color = p.hi, spacing = -4,
-            modifier = Modifier.offset(96.dp, 72.dp).maintenanceTaps())
+    Box(
+        Modifier.fillMaxSize().background(Color.Black)
+            .pointerInput(Unit) { detectTapGestures(onLongPress = { toggleIdle() }) },
+    ) {
+        // The clock is one element in every view; it shrinks into the agenda header.
+        val small = view != View.MAIN
+        val scale by animateFloatAsState(if (small) 64f / 176f else 1f, tween(450), label = "clock")
+        val top by animateFloatAsState(if (small) 64f else 72f, tween(450), label = "clockTop")
+        Label(
+            now.format(HHMM), size = 176, weight = FontWeight.Light, color = p.hi, spacing = -4f,
+            modifier = Modifier.offset(96.dp, top.dp)
+                .graphicsLayer { scaleX = scale; scaleY = scale; transformOrigin = TransformOrigin(0f, 0f) }
+                .clockTaps(
+                    onTap = { if (view != View.MAIN) view = View.MAIN },
+                    countMaintenance = view == View.MAIN,
+                    onLongPress = toggleIdle,
+                ),
+        )
 
-        Row(Modifier.offset(96.dp, 264.dp)) {
-            Label(now.format(YMD), size = 44, weight = FontWeight.Light, color = p.fg, spacing = 2,
-                modifier = Modifier.alignByBaseline())
-            Spacer(Modifier.width(24.dp))
-            Label(now.dayOfWeek.getDisplayName(JavaTextStyle.SHORT, Locale.ENGLISH).uppercase(Locale.ENGLISH),
-                size = 22, color = p.dim, spacing = 7, modifier = Modifier.alignByBaseline())
-        }
-
-        Rule(p, top = 348)
-
-        weather?.let { w ->
-            Row(Modifier.offset(96.dp, 384.dp), verticalAlignment = Alignment.CenterVertically) {
-                Label("${w.temp}°", size = 96, weight = FontWeight.Light, color = p.hi, spacing = -2)
-                Spacer(Modifier.width(32.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Label("${w.cond} ${w.kana}", size = 26, color = p.fg, spacing = 5)
-                    Label("H ${w.hi}° / L ${w.lo}° · SINGAPORE", size = 22, color = p.dim, spacing = 5)
+        MainBlocks(visible = view == View.MAIN) {
+            Row(Modifier.offset(96.dp, 264.dp)) {
+                Label(now.format(YMD), size = 44, weight = FontWeight.Light, color = p.fg, spacing = 2f, modifier = Modifier.alignByBaseline())
+                Spacer(Modifier.width(24.dp))
+                Label(DAY_SHORT[now.dayOfWeek.value - 1], size = 22, color = p.dim, spacing = 7f, modifier = Modifier.alignByBaseline())
+            }
+            Rule(p, top = 348)
+            weather?.let { w ->
+                Row(Modifier.offset(96.dp, 384.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Label("${w.temp}°", size = 96, weight = FontWeight.Light, color = p.hi, spacing = -2f)
+                    Spacer(Modifier.width(32.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Label("${w.cond} ${w.kana}", size = 26, color = p.fg, spacing = 5f)
+                        Label("H ${w.hi}° / L ${w.lo}° · SINGAPORE", size = 22, color = p.dim, spacing = 5f)
+                    }
                 }
+            }
+            Rule(p, top = 520)
+            if (idle) {
+                Label("IDLE · 長押しで戻る · LONG-PRESS TO RETURN", size = 20, color = p.faint, spacing = 6f,
+                    modifier = Modifier.align(Alignment.BottomStart).offset(96.dp, (-56).dp))
             }
         }
 
-        Rule(p, top = 520)
+        MainBlocks(visible = view == View.MAIN && !idle) {
+            AgendaShort(events, now, p, Modifier.offset(96.dp, 556.dp), onTap = { agendaPage = 0; view = View.AGENDA }, onLongPress = toggleIdle)
+            VerticalGreeting(greeting, night, p, Modifier.offset(800.dp, 72.dp))
+        }
 
-        VerticalGreeting(greeting, night, p, Modifier.offset(800.dp, 72.dp))
+        AnimatedVisibility(
+            visible = view == View.AGENDA,
+            enter = fadeIn(tween(450, delayMillis = 120)) + slideInVertically(tween(450, delayMillis = 120)) { 24 },
+            exit = fadeOut(tween(200)) + slideOutVertically(tween(200)) { 24 },
+        ) {
+            Box(Modifier.fillMaxSize()) {
+                AgendaFull(
+                    events, now, p, mode, manualActive, cfg, agendaPage,
+                    onPage = { agendaPage = it },
+                    onMode = { m -> manualMode = m; manualUntil = nextScheduleBoundary(now, cfg) },
+                    onConfig = { view = View.CONFIG },
+                )
+            }
+        }
+
+        AnimatedVisibility(visible = view == View.CONFIG, enter = fadeIn(tween(300)), exit = fadeOut(tween(200))) {
+            Box(Modifier.fillMaxSize()) {
+                ConfigScreen(
+                    cfg, calendar.status, importResult, p,
+                    onChange = { c -> cfg = c; store.save(c) },
+                    onRefresh = { refreshKey++; importResult = "REFRESHING" },
+                    onBack = { view = View.AGENDA },
+                )
+            }
+        }
     }
 }
 
 @Composable
-private fun Label(
-    text: String,
-    size: Int,
-    color: Color,
-    spacing: Int = 0,
-    weight: FontWeight = FontWeight.Normal,
-    family: FontFamily = PlexMono,
-    modifier: Modifier = Modifier,
-) {
-    BasicText(
-        text = text,
-        modifier = modifier,
-        style = TextStyle(
-            fontFamily = family,
-            fontWeight = weight,
-            fontSize = size.sp,
-            lineHeight = size.sp,
-            letterSpacing = spacing.sp,
-            color = color,
-            platformStyle = PlatformTextStyle(includeFontPadding = false),
-            lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
-        ),
-    )
+private fun androidx.compose.foundation.layout.BoxScope.MainBlocks(visible: Boolean, content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(400, delayMillis = 100)) + slideInVertically(tween(400, delayMillis = 100)) { -16 },
+        exit = fadeOut(tween(250)) + slideOutVertically(tween(250)) { -16 },
+    ) {
+        Box(Modifier.fillMaxSize(), content = content)
+    }
 }
 
 @Composable
 private fun Rule(p: Palette, top: Int) {
-    Box(Modifier.offset(96.dp, top.dp).width(620.dp).height(1.dp).background(p.rule))
+    Box(Modifier.offset(96.dp, top.dp).width(COLUMN.dp).height(1.dp).background(p.rule))
 }
 
+/** Kana run down in a column; the English subline is rotated and letter-spaced to exactly the same height. */
 @Composable
 private fun VerticalGreeting(g: Greeting, night: Boolean, p: Palette, modifier: Modifier) {
     val subline = g.english + " · " + if (night) "夜間モード" else "接続確立"
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            g.kana.forEach { ch ->
-                Label(ch.toString(), size = 60, weight = FontWeight.Light, color = p.hi, family = MPlusCode)
+    val measurer = rememberTextMeasurer()
+    val base = labelStyle(size = 20, color = p.dim)
+    val natural = remember(subline) { measurer.measure(subline, base).size.width }
+    // Measure the kana column first; its height comes from the font's own
+    // metrics. The subline is then composed with the spacing that makes it
+    // exactly that long.
+    SubcomposeLayout(modifier) { _ ->
+        val kana = subcompose("kana") {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                g.kana.forEach { ch ->
+                    Label(ch.toString(), size = 60, weight = FontWeight.Light, color = p.hi, family = MPlusCode)
+                }
             }
+        }.first().measure(Constraints())
+        val spacing = ((kana.height - natural).toFloat() / (subline.length - 1)).coerceIn(0f, 12f)
+        val sub = subcompose("sub") {
+            Label(subline, size = 20, color = p.dim, spacing = spacing, modifier = Modifier.rotatedClockwise())
+        }.first().measure(Constraints())
+        val gap = 16
+        layout(kana.width + gap + sub.width, maxOf(kana.height, sub.height)) {
+            kana.place(0, 0)
+            sub.place(kana.width + gap, 0)
         }
-        Label(subline, size = 20, color = p.dim, spacing = 6,
-            modifier = Modifier.padding(top = 4.dp).rotatedClockwise())
     }
 }
 
@@ -149,25 +216,30 @@ private fun Modifier.rotatedClockwise(): Modifier = layout { measurable, constra
 }
 
 /**
- * Thirteen quick taps on the clock open Android Settings. With the stock
- * launcher disabled this is the only on-glass route to Developer options if
- * wireless debugging drops after a reboot. Thirteen keeps guests out of it.
+ * Taps on the clock: one tap leaves the agenda or config view. In the main view,
+ * thirteen quick taps open Android Settings, the on-glass route to Developer
+ * options if wireless debugging drops after a reboot. Thirteen keeps guests out.
  */
 @Composable
-private fun Modifier.maintenanceTaps(): Modifier {
+private fun Modifier.clockTaps(onTap: () -> Unit, countMaintenance: Boolean, onLongPress: () -> Unit): Modifier {
     val context = LocalContext.current
     var taps by remember { mutableIntStateOf(0) }
     var lastTap by remember { mutableLongStateOf(0L) }
-    return pointerInput(Unit) {
-        detectTapGestures(onTap = {
-            val t = System.currentTimeMillis()
-            taps = if (t - lastTap < 1500L) taps + 1 else 1
-            lastTap = t
-            if (taps >= MAINTENANCE_TAPS) {
-                taps = 0
-                openSettings(context)
-            }
-        })
+    return pointerInput(countMaintenance) {
+        detectTapGestures(
+            onLongPress = { onLongPress() },
+            onTap = {
+                onTap()
+                if (!countMaintenance) return@detectTapGestures
+                val t = System.currentTimeMillis()
+                taps = if (t - lastTap < 1500L) taps + 1 else 1
+                lastTap = t
+                if (taps >= MAINTENANCE_TAPS) {
+                    taps = 0
+                    openSettings(context)
+                }
+            },
+        )
     }
 }
 
