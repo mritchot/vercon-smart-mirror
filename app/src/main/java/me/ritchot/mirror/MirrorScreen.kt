@@ -53,6 +53,7 @@ import java.time.format.DateTimeFormatter
 private const val MAINTENANCE_TAPS = 13
 private val HHMM: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 private val YMD: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy.MM.dd")
+private val SS: DateTimeFormatter = DateTimeFormatter.ofPattern("ss")
 
 private enum class View { MAIN, AGENDA, DAY, CONFIG }
 
@@ -98,7 +99,7 @@ fun MirrorScreen() {
         } else if (presence.present || !presence.configured) {
             manualIdle = false
         } else {
-            flash = "PHONE NOT DETECTED · 電話が見つかりません"
+            flash = "USER NOT DETECTED · ユーザー未検出"
         }
     }
     val currentToggle by rememberUpdatedState(toggleIdle)
@@ -134,7 +135,7 @@ fun MirrorScreen() {
             }
             Rule(p, top = 520)
             if (idle) {
-                val hint = flash ?: if (autoIdle) "留守 · PHONE AWAY" else "IDLE · 長押しで戻る · LONG-PRESS TO RETURN"
+                val hint = flash ?: if (autoIdle) "留守 · USER AWAY" else "IDLE · 長押しで戻る · LONG-PRESS TO RETURN"
                 Label(hint, size = 20, color = p.faint, spacing = 6f,
                     modifier = Modifier.align(Alignment.BottomStart).offset(96.dp, (-56).dp))
             }
@@ -188,9 +189,8 @@ fun MirrorScreen() {
         val small = view != View.MAIN
         val scale by animateFloatAsState(if (small) 64f / 176f else 1f, tween(450), label = "clock")
         val top by animateFloatAsState(if (small) 64f else 72f, tween(450), label = "clockTop")
-        Label(
-            now.format(HHMM), size = 176, weight = FontWeight.Light, color = p.hi, spacing = -4f,
-            modifier = Modifier.offset(96.dp, top.dp)
+        Row(
+            Modifier.offset(96.dp, top.dp)
                 .graphicsLayer { scaleX = scale; scaleY = scale; transformOrigin = TransformOrigin(0f, 0f) }
                 .clockTaps(
                     onTap = {
@@ -203,7 +203,12 @@ fun MirrorScreen() {
                     countMaintenance = view == View.MAIN,
                     onLongPress = { currentToggle() },
                 ),
-        )
+            horizontalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            // Seconds share the date's size and the dim tone, sitting on the main figures' baseline.
+            Label(now.format(HHMM), size = 176, weight = FontWeight.Light, color = p.hi, spacing = -4f, modifier = Modifier.alignByBaseline())
+            Label(now.format(SS), size = 44, weight = FontWeight.Light, color = p.dim, spacing = 2f, modifier = Modifier.alignByBaseline())
+        }
     }
 }
 

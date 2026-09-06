@@ -250,7 +250,7 @@ fun AgendaFull(
         Modifier.fillMaxSize().padding(start = 96.dp, end = 96.dp)
             .swipeHorizontal(page) { dir -> val next = page + dir; if (next in 0..1) onPage(next) },
     ) {
-        Row(Modifier.offset(x = 224.dp, y = 76.dp), horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.Bottom) {
+        Row(Modifier.offset(x = 248.dp, y = 76.dp), horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.Bottom) {
             Label(today.format(DateTimeFormatter.ofPattern("yyyy.MM.dd")) + " " + DAY_SHORT[today.dayOfWeek.value - 1], size = 24, color = p.dim, spacing = 6f)
             Label((if (page == 0) "今週 · THIS WEEK" else "来週 · NEXT WEEK") + " · $first – $last", size = 22, color = p.faint, spacing = 6f)
             Row(Modifier.padding(start = 8.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -310,7 +310,7 @@ fun DayView(events: List<Event>, day: LocalDate, now: ZonedDateTime, p: Palette,
         Modifier.fillMaxSize().padding(start = 96.dp, end = 96.dp)
             .swipeHorizontal(day) { dir -> onDay(day.plusDays(dir.toLong())) },
     ) {
-        Row(Modifier.offset(x = 224.dp, y = 76.dp), horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.Bottom) {
+        Row(Modifier.offset(x = 248.dp, y = 76.dp), horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.Bottom) {
             Label(dayLabel(day), size = 24, color = p.dim, spacing = 6f)
             Label(listOf(relative, "${rows.size} EVENTS").filter { it.isNotEmpty() }.joinToString(" · "), size = 22, color = p.faint, spacing = 6f)
         }

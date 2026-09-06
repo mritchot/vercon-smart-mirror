@@ -35,7 +35,7 @@ fun ConfigScreen(
     onBack: () -> Unit,
 ) {
     // The shrunken clock owns the top-left corner in every view; the title sits beside it.
-    Row(Modifier.offset(x = 320.dp, y = 76.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+    Row(Modifier.offset(x = 344.dp, y = 76.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
         Label("設定", size = 44, color = p.hi, weight = FontWeight.Light, family = MPlusCode)
         Label("CONFIG · 設定は保存されます", size = 22, color = p.dim, spacing = 6f, modifier = Modifier.padding(bottom = 6.dp))
     }
@@ -54,7 +54,7 @@ fun ConfigScreen(
             formatMinutes(cfg.nightEndMin), { onChange(cfg.copy(nightEndMin = cycleMin(cfg.nightEndMin, -15))) }, { onChange(cfg.copy(nightEndMin = cycleMin(cfg.nightEndMin, 15))) })
         Section("PRESENCE · 在宅", p)
         Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
-            Label("PHONE", size = 22, color = p.fg, spacing = 6f, modifier = Modifier.width(180.dp))
+            Label("USER", size = 22, color = p.fg, spacing = 6f, modifier = Modifier.width(180.dp))
             val seen = presence.lastSeen?.format(DateTimeFormatter.ofPattern("HH:mm"))
             Label(
                 when {
@@ -80,9 +80,9 @@ fun ConfigScreen(
                 Label(text, size = 22, color = p.dim, spacing = 3f)
             }
         }
-        Label("FEEDS AND PHONE ARE SET OVER ADB · SET_FEEDS BROADCAST", size = 18, color = p.faint, spacing = 5f)
+        Label("FEEDS AND PRESENCE ARE SET OVER ADB · SET_FEEDS BROADCAST", size = 18, color = p.faint, spacing = 5f)
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-            Button("REFRESH NOW", p, onRefresh)
+            Button("REFRESH · 更新", p, onRefresh)
             if (importResult != null) Label(importResult, size = 20, color = p.faint, spacing = 4f, modifier = Modifier.align(Alignment.CenterVertically))
         }
         Button("BACK · 戻る", p, onBack)
