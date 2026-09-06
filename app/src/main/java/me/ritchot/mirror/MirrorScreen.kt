@@ -19,6 +19,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,6 +39,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -53,6 +56,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 
@@ -83,6 +87,46 @@ fun MirrorScreen() {
     var flash by remember { mutableStateOf<String?>(null) }
     val autoIdle = presence.configured && !presence.present
     val idle = manualIdle || autoIdle
+
+    // Display power: minutes without a touch dim the panel, then blank it. Any
+    // touch, or the phone coming home, wakes it.
+    var lastTouch by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val untouchedMs = now.toInstant().toEpochMilli() - lastTouch
+    val screen = when {
+        cfg.sleepMinutes > 0 && untouchedMs >= cfg.sleepMinutes * 60_000L -> Screen.SLEEP
+        cfg.dimMinutes > 0 && untouchedMs >= cfg.dimMinutes * 60_000L -> Screen.DIM
+        else -> Screen.AWAKE
+    }
+    LaunchedEffect(presence.present) { if (presence.present) lastTouch = System.currentTimeMillis() }
+
+    // Guest lock: a manual idle ends only with the corner pattern, twice around
+    // from the top left. Wrong corner or a long pause starts over.
+    var patternStep by remember { mutableIntStateOf(0) }
+    var patternAt by remember { mutableLongStateOf(0L) }
+    val cornerTap: (Corner) -> Unit = { corner ->
+        val t = System.currentTimeMillis()
+        if (t - patternAt > PATTERN_GAP_MS) patternStep = 0
+        patternAt = t
+        val expected = PATTERN[patternStep % PATTERN.size]
+        patternStep = when {
+            corner == expected -> patternStep + 1
+            corner == PATTERN[0] -> 1
+            else -> 0
+        }
+        if (patternStep >= PATTERN.size) {
+            patternStep = 0
+            manualIdle = false
+        }
+    }
+    val currentCorner by rememberUpdatedState(cornerTap)
+
+    var lightOn by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { lightOn = Light.isOn() }
+    val scope = rememberCoroutineScope()
+    val toggleLight: () -> Unit = {
+        scope.launch { Light.set(!lightOn)?.let { lightOn = it } }
+    }
+    val currentToggleLight by rememberUpdatedState(toggleLight)
     var manualMode by remember { mutableStateOf<Mode?>(null) }
     var manualUntil by remember { mutableStateOf<ZonedDateTime?>(null) }
     var importResult by remember { mutableStateOf<String?>(null) }
@@ -115,13 +159,11 @@ fun MirrorScreen() {
     // Into idle: always. Out of idle: only while the phone answers on the Wi-Fi.
     // Reads state at call time: pointer handlers capture this lambda once.
     val toggleIdle: () -> Unit = {
-        val idleNow = manualIdle || (presence.configured && !presence.present)
-        if (!idleNow) {
+        val autoNow = presence.configured && !presence.present
+        if (!manualIdle && !autoNow) {
             manualIdle = true
             view = View.MAIN
-        } else if (presence.present || !presence.configured) {
-            manualIdle = false
-        } else {
+        } else if (autoNow && !manualIdle) {
             flash = "USER NOT DETECTED · ユーザー未検出"
         }
     }
@@ -133,11 +175,25 @@ fun MirrorScreen() {
         }
     }
 
-    NightBrightness(night)
+    PanelBrightness(night, screen)
 
+    val currentIdle by rememberUpdatedState(idle)
     Box(
         Modifier.fillMaxSize().background(Color.Black)
-            .pointerInput(Unit) { detectTapGestures(onLongPress = { currentToggle() }) },
+            .pointerInput(Unit) {
+                // Every touch anywhere counts as activity; nothing is consumed here.
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    lastTouch = System.currentTimeMillis()
+                }
+            }
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onLongPress = { currentToggle() },
+                    onDoubleTap = { pos -> if (pos.x > size.width / 2) currentToggleLight() },
+                    onTap = { pos -> if (currentIdle) cornerOf(pos.x, pos.y, size.width, size.height)?.let { currentCorner(it) } },
+                )
+            },
     ) {
         MainBlocks(visible = view == View.MAIN, modifier = if (idle) Modifier else Modifier.swipeHorizontal(cityIndex) { dir ->
             slideDir = dir
@@ -149,13 +205,14 @@ fun MirrorScreen() {
                 val c = CITIES[idx]
                 val t = now.withZoneSameInstant(c.zone)
                 Box(Modifier.fillMaxSize()) {
-                    Row(Modifier.offset(96.dp, 216.dp)) {
+                    Row(Modifier.offset(96.dp, 216.dp).width(COLUMN.dp)) {
                         Label(t.format(YMD), size = 44, weight = FontWeight.Light, color = p.fg, spacing = 2f, modifier = Modifier.alignByBaseline())
                         Spacer(Modifier.width(24.dp))
                         Label(DAY_SHORT[t.dayOfWeek.value - 1], size = 22, color = p.dim, spacing = 7f, modifier = Modifier.alignByBaseline())
                         if (idx != 0) {
-                            Spacer(Modifier.width(24.dp))
-                            Label("· ${c.kana} · ${offsetLabel(t, now)}", size = 22, color = p.dim, spacing = 5f, modifier = Modifier.alignByBaseline())
+                            Spacer(Modifier.width(20.dp))
+                            Label("${c.kana} ${offsetLabel(t, now)}", size = 22, color = p.dim, spacing = 3f, ellipsis = true,
+                                modifier = Modifier.alignByBaseline().weight(1f, fill = false))
                         }
                     }
                     weather[c.name]?.let { w ->
@@ -171,7 +228,7 @@ fun MirrorScreen() {
                 }
             }
             if (idle) {
-                val hint = flash ?: if (autoIdle) "留守 · USER AWAY" else "IDLE · 長押しで戻る · LONG-PRESS TO RETURN"
+                val hint = flash ?: if (autoIdle && !manualIdle) "留守 · USER AWAY" else "待機 · IDLE"
                 Label(hint, size = 20, color = p.faint, spacing = 6f,
                     modifier = Modifier.align(Alignment.BottomStart).offset(96.dp, (-56).dp))
             }
@@ -212,7 +269,7 @@ fun MirrorScreen() {
         AnimatedVisibility(visible = view == View.CONFIG, enter = fadeIn(tween(300)), exit = fadeOut(tween(200))) {
             Box(Modifier.fillMaxSize()) {
                 ConfigScreen(
-                    cfg, calendar.status, presence, phoneIp, importResult, p,
+                    cfg, calendar.status, presence, phoneIp, now.toLocalDate(), importResult, p,
                     onChange = { c -> cfg = c; store.save(c) },
                     onRefresh = { refreshKey++; importResult = "REFRESHING" },
                     onBack = { view = View.AGENDA },
@@ -231,13 +288,14 @@ fun MirrorScreen() {
                 .graphicsLayer { scaleX = scale; scaleY = scale; transformOrigin = TransformOrigin(0f, 0f) }
                 .clockTaps(
                     onTap = {
+                        if (currentIdle) currentCorner(Corner.TL)
                         view = when (view) {
                             View.DAY -> dayFrom
                             View.CONFIG -> View.AGENDA
                             else -> View.MAIN
                         }
                     },
-                    countMaintenance = view == View.MAIN,
+                    countMaintenance = view == View.MAIN && !idle,
                     onLongPress = { currentToggle() },
                 ),
         ) {
@@ -249,6 +307,19 @@ fun MirrorScreen() {
                     Label(t.format(SS), size = 44, weight = FontWeight.Light, color = p.dim, spacing = 2f, modifier = Modifier.alignByBaseline())
                 }
             }
+        }
+
+        // Asleep: a black shroud above everything; its first touch only wakes the panel.
+        if (screen == Screen.SLEEP) {
+            Box(
+                Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown()
+                        down.consume()
+                        lastTouch = System.currentTimeMillis()
+                    }
+                },
+            )
         }
     }
 }
@@ -359,14 +430,44 @@ private fun openSettings(context: Context) {
     }
 }
 
-/** Dims the panel at night. The HOME window is always in front, so no settings permission is needed. */
+private enum class Screen { AWAKE, DIM, SLEEP }
+
+enum class Corner { TL, TR, BR, BL }
+
+private val PATTERN = listOf(Corner.TL, Corner.TR, Corner.BR, Corner.BL, Corner.TL, Corner.TR, Corner.BR, Corner.BL)
+private const val PATTERN_GAP_MS = 6_000L
+private const val CORNER_PX = 420f
+
+private fun cornerOf(x: Float, y: Float, w: Int, h: Int): Corner? {
+    val left = x < CORNER_PX
+    val right = x > w - CORNER_PX
+    val top = y < CORNER_PX
+    val bottom = y > h - CORNER_PX
+    return when {
+        top && left -> Corner.TL
+        top && right -> Corner.TR
+        bottom && right -> Corner.BR
+        bottom && left -> Corner.BL
+        else -> null
+    }
+}
+
+/**
+ * Backlight through the window: the HOME window is always in front, so no
+ * settings permission is needed. Night lowers it; dim lowers it further;
+ * sleep drops it to the panel's minimum under a black shroud.
+ */
 @Composable
-private fun NightBrightness(night: Boolean) {
+private fun PanelBrightness(night: Boolean, screen: Screen) {
     val activity = LocalContext.current as? Activity
-    LaunchedEffect(night, activity) {
+    LaunchedEffect(night, screen, activity) {
         val window = activity?.window ?: return@LaunchedEffect
         val params = window.attributes
-        params.screenBrightness = if (night) 0.35f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        params.screenBrightness = when (screen) {
+            Screen.SLEEP -> WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_OFF
+            Screen.DIM -> if (night) 0.08f else 0.15f
+            Screen.AWAKE -> if (night) 0.35f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        }
         window.attributes = params
     }
 }

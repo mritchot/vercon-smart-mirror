@@ -19,15 +19,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
-/** Big-target config panel: steppers only, no keyboard on the glass. */
+private val HHMM: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+private val MMDD: DateTimeFormatter = DateTimeFormatter.ofPattern("MM.dd")
+
+/** Big-target config panel in two columns: steppers only, no keyboard on the glass. */
 @Composable
 fun ConfigScreen(
     cfg: ConfigValues,
     status: List<FeedStatus>,
     presence: PresenceState,
     phoneIp: String?,
+    today: LocalDate,
     importResult: String?,
     p: Palette,
     onChange: (ConfigValues) -> Unit,
@@ -39,58 +44,90 @@ fun ConfigScreen(
         Label("設定", size = 44, color = p.hi, weight = FontWeight.Light, family = MPlusCode)
         Label("CONFIG · 設定は保存されます", size = 22, color = p.dim, spacing = 6f, modifier = Modifier.padding(bottom = 6.dp))
     }
-    Column(Modifier.padding(start = 96.dp, top = 150.dp, end = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Section("WORK CALENDAR HIDDEN · 仕事カレンダー非表示", p)
-        StepperRow("FROM", p,
-            DAY_SHORT[cfg.hideFromDay - 1], { onChange(cfg.copy(hideFromDay = cycleDay(cfg.hideFromDay, -1))) }, { onChange(cfg.copy(hideFromDay = cycleDay(cfg.hideFromDay, 1))) },
-            formatMinutes(cfg.hideFromMin), { onChange(cfg.copy(hideFromMin = cycleMin(cfg.hideFromMin, -30))) }, { onChange(cfg.copy(hideFromMin = cycleMin(cfg.hideFromMin, 30))) })
-        StepperRow("UNTIL", p,
-            DAY_SHORT[cfg.hideToDay - 1], { onChange(cfg.copy(hideToDay = cycleDay(cfg.hideToDay, -1))) }, { onChange(cfg.copy(hideToDay = cycleDay(cfg.hideToDay, 1))) },
-            formatMinutes(cfg.hideToMin), { onChange(cfg.copy(hideToMin = cycleMin(cfg.hideToMin, -30))) }, { onChange(cfg.copy(hideToMin = cycleMin(cfg.hideToMin, 30))) })
-        Section("NIGHT RED · 夜間モード", p)
-        StepperRow("FROM", p, null, {}, {},
-            formatMinutes(cfg.nightStartMin), { onChange(cfg.copy(nightStartMin = cycleMin(cfg.nightStartMin, -15))) }, { onChange(cfg.copy(nightStartMin = cycleMin(cfg.nightStartMin, 15))) })
-        StepperRow("UNTIL", p, null, {}, {},
-            formatMinutes(cfg.nightEndMin), { onChange(cfg.copy(nightEndMin = cycleMin(cfg.nightEndMin, -15))) }, { onChange(cfg.copy(nightEndMin = cycleMin(cfg.nightEndMin, 15))) })
-        Section("PRESENCE · 在宅", p)
-        Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
-            Label("USER", size = 22, color = p.fg, spacing = 6f, modifier = Modifier.width(180.dp))
-            val seen = presence.lastSeen?.format(DateTimeFormatter.ofPattern("HH:mm"))
-            Label(
-                when {
-                    phoneIp == null -> "NOT SET"
-                    presence.present -> "HOME" + (seen?.let { " · SEEN $it" } ?: " · WAITING")
-                    else -> "AWAY" + (seen?.let { " · LAST SEEN $it" } ?: " · NEVER SEEN")
-                },
-                size = 22, color = p.dim, spacing = 3f,
-            )
-        }
-        StepperRow("AWAY IN", p, null, {}, {},
-            "${cfg.awayMinutes} MIN", { onChange(cfg.copy(awayMinutes = (cfg.awayMinutes - 1).coerceIn(1, 30))) }, { onChange(cfg.copy(awayMinutes = (cfg.awayMinutes + 1).coerceIn(1, 30))) })
-        Section("FEEDS · カレンダー", p)
-        for (cal in Cal.entries) {
-            val st = status.firstOrNull { it.cal == cal }
-            val text = when {
-                st == null || !st.configured -> "NOT SET"
-                st.error != null -> "ERROR · ${st.error}" + (st.lastOk?.let { " · LAST OK " + it.format(DateTimeFormatter.ofPattern("HH:mm")) } ?: "")
-                else -> "${st.count} EVENTS · OK " + (st.lastOk?.format(DateTimeFormatter.ofPattern("HH:mm")) ?: "")
+    Row(Modifier.padding(start = 96.dp, top = 150.dp, end = 96.dp), horizontalArrangement = Arrangement.spacedBy(96.dp)) {
+        Column(Modifier.width(816.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Section("WORK CALENDAR HIDDEN · 仕事カレンダー非表示", p)
+            StepperRow("FROM", p,
+                DAY_SHORT[cfg.hideFromDay - 1], { onChange(cfg.copy(hideFromDay = cycleDay(cfg.hideFromDay, -1))) }, { onChange(cfg.copy(hideFromDay = cycleDay(cfg.hideFromDay, 1))) },
+                formatMinutes(cfg.hideFromMin), { onChange(cfg.copy(hideFromMin = cycleMin(cfg.hideFromMin, -30))) }, { onChange(cfg.copy(hideFromMin = cycleMin(cfg.hideFromMin, 30))) })
+            StepperRow("UNTIL", p,
+                DAY_SHORT[cfg.hideToDay - 1], { onChange(cfg.copy(hideToDay = cycleDay(cfg.hideToDay, -1))) }, { onChange(cfg.copy(hideToDay = cycleDay(cfg.hideToDay, 1))) },
+                formatMinutes(cfg.hideToMin), { onChange(cfg.copy(hideToMin = cycleMin(cfg.hideToMin, -30))) }, { onChange(cfg.copy(hideToMin = cycleMin(cfg.hideToMin, 30))) })
+            Section("HOLIDAY · 休暇 · WORK HIDDEN UNTIL", p)
+            Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                Label("UNTIL", size = 22, color = p.dim, spacing = 6f, modifier = Modifier.width(120.dp))
+                StepButton("−", p) { onChange(cfg.copy(holidayUntil = stepHoliday(cfg.holidayUntil, today, -1))) }
+                Label(holidayLabel(cfg.holidayUntil), size = 30, color = p.hi, spacing = 2f, modifier = Modifier.width(230.dp))
+                StepButton("+", p) { onChange(cfg.copy(holidayUntil = stepHoliday(cfg.holidayUntil, today, 1))) }
+                Button("+7", p) { onChange(cfg.copy(holidayUntil = stepHoliday(cfg.holidayUntil, today, 7))) }
+                Button("OFF", p) { onChange(cfg.copy(holidayUntil = 0L)) }
             }
+            Section("NIGHT RED · 夜間モード", p)
+            StepperRow("FROM", p, null, {}, {},
+                formatMinutes(cfg.nightStartMin), { onChange(cfg.copy(nightStartMin = cycleMin(cfg.nightStartMin, -15))) }, { onChange(cfg.copy(nightStartMin = cycleMin(cfg.nightStartMin, 15))) })
+            StepperRow("UNTIL", p, null, {}, {},
+                formatMinutes(cfg.nightEndMin), { onChange(cfg.copy(nightEndMin = cycleMin(cfg.nightEndMin, -15))) }, { onChange(cfg.copy(nightEndMin = cycleMin(cfg.nightEndMin, 15))) })
+            Row(Modifier.padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                Button("REFRESH · 更新", p, onRefresh)
+                Button("BACK · 戻る", p, onBack)
+                if (importResult != null) Label(importResult, size = 20, color = p.faint, spacing = 4f, modifier = Modifier.align(Alignment.CenterVertically))
+            }
+        }
+        Column(Modifier.width(816.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Section("PRESENCE · 在宅", p)
             Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
-                Label(cal.name, size = 22, color = p.fg, spacing = 6f, modifier = Modifier.width(180.dp))
-                Label(text, size = 22, color = p.dim, spacing = 3f)
+                Label("USER", size = 22, color = p.fg, spacing = 6f, modifier = Modifier.width(180.dp))
+                val seen = presence.lastSeen?.format(HHMM)
+                Label(
+                    when {
+                        phoneIp == null -> "NOT SET"
+                        presence.present -> "HOME" + (seen?.let { " · SEEN $it" } ?: " · WAITING")
+                        else -> "AWAY" + (seen?.let { " · LAST SEEN $it" } ?: " · NEVER SEEN")
+                    },
+                    size = 22, color = p.dim, spacing = 3f,
+                )
             }
-        }
-        Label("FEEDS AND PRESENCE ARE SET OVER ADB · SET_FEEDS BROADCAST", size = 18, color = p.faint, spacing = 5f)
-        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-            Button("REFRESH · 更新", p, onRefresh)
-            Button("BACK · 戻る", p, onBack)
-            if (importResult != null) Label(importResult, size = 20, color = p.faint, spacing = 4f, modifier = Modifier.align(Alignment.CenterVertically))
+            StepperRow("AWAY IN", p, null, {}, {},
+                "${cfg.awayMinutes} MIN", { onChange(cfg.copy(awayMinutes = (cfg.awayMinutes - 1).coerceIn(1, 30))) }, { onChange(cfg.copy(awayMinutes = (cfg.awayMinutes + 1).coerceIn(1, 30))) })
+            Section("DISPLAY · 画面 · MINUTES WITHOUT A TOUCH", p)
+            StepperRow("DIM", p, null, {}, {},
+                minutesLabel(cfg.dimMinutes), { onChange(cfg.copy(dimMinutes = (cfg.dimMinutes - 5).coerceIn(0, 180))) }, { onChange(cfg.copy(dimMinutes = (cfg.dimMinutes + 5).coerceIn(0, 180))) })
+            StepperRow("SLEEP", p, null, {}, {},
+                minutesLabel(cfg.sleepMinutes), { onChange(cfg.copy(sleepMinutes = (cfg.sleepMinutes - 5).coerceIn(0, 240))) }, { onChange(cfg.copy(sleepMinutes = (cfg.sleepMinutes + 5).coerceIn(0, 240))) })
+            Section("FEEDS · カレンダー", p)
+            for (cal in Cal.entries) {
+                val st = status.firstOrNull { it.cal == cal }
+                val text = when {
+                    st == null || !st.configured -> "NOT SET"
+                    st.error != null -> "ERROR · ${st.error}" + (st.lastOk?.let { " · LAST OK " + it.format(HHMM) } ?: "")
+                    else -> "${st.count} EVENTS · OK " + (st.lastOk?.format(HHMM) ?: "")
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Label(cal.name, size = 22, color = p.fg, spacing = 6f, modifier = Modifier.width(180.dp))
+                    Label(text, size = 22, color = p.dim, spacing = 3f)
+                }
+            }
+            Label("FEEDS AND PRESENCE ARE SET OVER ADB · SET_FEEDS BROADCAST", size = 18, color = p.faint, spacing = 5f)
         }
     }
 }
 
 private fun cycleDay(d: Int, by: Int): Int = ((d - 1 + by + 7) % 7) + 1
 private fun cycleMin(m: Int, by: Int): Int = ((m + by) % 1440 + 1440) % 1440
+private fun minutesLabel(m: Int): String = if (m == 0) "NEVER" else "$m MIN"
+
+/** Steps the holiday end by days; off becomes tomorrow, and stepping to today or earlier turns it off. */
+private fun stepHoliday(current: Long, today: LocalDate, days: Int): Long {
+    val base = if (current > 0L) LocalDate.ofEpochDay(current) else today
+    val next = base.plusDays(days.toLong())
+    return if (next.isAfter(today)) next.toEpochDay() else 0L
+}
+
+private fun holidayLabel(until: Long): String {
+    if (until <= 0L) return "OFF"
+    val d = LocalDate.ofEpochDay(until)
+    return d.format(MMDD) + " " + DAY_SHORT[d.dayOfWeek.value - 1]
+}
 
 @Composable
 private fun Section(text: String, p: Palette) {
@@ -129,7 +166,7 @@ private fun StepperRow(
             Box(Modifier.width(24.dp))
         }
         StepButton("−", p, onTimeDown)
-        Label(timeText, size = 30, color = p.hi, spacing = 2f, modifier = Modifier.width(110.dp))
+        Label(timeText, size = 30, color = p.hi, spacing = 2f, modifier = Modifier.width(130.dp))
         StepButton("+", p, onTimeUp)
     }
 }

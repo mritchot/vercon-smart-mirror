@@ -249,8 +249,11 @@ fun AgendaFull(
         }
     }
     val boundary = nextScheduleBoundary(now, cfg)
-    val hint = if (manual) "MANUAL · AUTO RESUMES " + DAY_SHORT[boundary.dayOfWeek.value - 1] + " " + boundary.format(HHMM)
-    else "AUTO · WORK HIDDEN " + DAY_SHORT[cfg.hideFromDay - 1] + " " + formatMinutes(cfg.hideFromMin) + " – " + DAY_SHORT[cfg.hideToDay - 1] + " " + formatMinutes(cfg.hideToMin)
+    val hint = when {
+        manual -> "MANUAL · AUTO RESUMES " + DAY_SHORT[boundary.dayOfWeek.value - 1] + " " + boundary.format(HHMM)
+        holidayActive(now, cfg) -> "HOLIDAY · 休暇 · WORK HIDDEN UNTIL " + LocalDate.ofEpochDay(cfg.holidayUntil).format(MMDD)
+        else -> "AUTO · WORK HIDDEN " + DAY_SHORT[cfg.hideFromDay - 1] + " " + formatMinutes(cfg.hideFromMin) + " – " + DAY_SHORT[cfg.hideToDay - 1] + " " + formatMinutes(cfg.hideToMin)
+    }
     val shown = days.subList(page * PAGE_DAYS, page * PAGE_DAYS + PAGE_DAYS)
     val first = shown.first().format(MMDD)
     val last = shown.last().format(MMDD)

@@ -2,9 +2,14 @@ package me.ritchot.mirror
 
 import android.content.Context
 import java.time.DayOfWeek
+import java.time.LocalDate
 import java.time.ZonedDateTime
 
-/** Everything the config panel can change. Minutes are minutes after midnight; days use DayOfWeek values, Monday = 1. */
+/**
+ * Everything the config panel can change. Minutes are minutes after midnight;
+ * days use DayOfWeek values, Monday = 1; the holiday is an epoch day, 0 = off;
+ * dim and sleep are minutes without a touch, 0 = never.
+ */
 data class ConfigValues(
     val hideFromDay: Int = DayOfWeek.FRIDAY.value,
     val hideFromMin: Int = 16 * 60,
@@ -13,6 +18,9 @@ data class ConfigValues(
     val nightStartMin: Int = 19 * 60 + 15,
     val nightEndMin: Int = 6 * 60 + 45,
     val awayMinutes: Int = 5,
+    val holidayUntil: Long = 0L,
+    val dimMinutes: Int = 20,
+    val sleepMinutes: Int = 30,
 )
 
 class ConfigStore(context: Context) {
@@ -26,6 +34,9 @@ class ConfigStore(context: Context) {
         nightStartMin = prefs.getInt("night_start", 19 * 60 + 15),
         nightEndMin = prefs.getInt("night_end", 6 * 60 + 45),
         awayMinutes = prefs.getInt("away_minutes", 5),
+        holidayUntil = prefs.getLong("holiday_until", 0L),
+        dimMinutes = prefs.getInt("dim_minutes", 20),
+        sleepMinutes = prefs.getInt("sleep_minutes", 30),
     )
 
     fun save(c: ConfigValues) {
@@ -34,6 +45,8 @@ class ConfigStore(context: Context) {
             .putInt("hide_to_day", c.hideToDay).putInt("hide_to_min", c.hideToMin)
             .putInt("night_start", c.nightStartMin).putInt("night_end", c.nightEndMin)
             .putInt("away_minutes", c.awayMinutes)
+            .putLong("holiday_until", c.holidayUntil)
+            .putInt("dim_minutes", c.dimMinutes).putInt("sleep_minutes", c.sleepMinutes)
             .apply()
     }
 
@@ -54,8 +67,13 @@ class ConfigStore(context: Context) {
 private fun weekMinutes(day: Int, min: Int): Int = (day - 1) * 1440 + min
 private fun weekMinutes(t: ZonedDateTime): Int = weekMinutes(t.dayOfWeek.value, t.hour * 60 + t.minute)
 
-/** True while the work calendar is inside its hidden window. */
+/** A holiday hides the work calendar through the day before [ConfigValues.holidayUntil]. */
+fun holidayActive(t: ZonedDateTime, c: ConfigValues): Boolean =
+    c.holidayUntil > 0L && t.toLocalDate().toEpochDay() < c.holidayUntil
+
+/** True while the work calendar is inside its hidden window or a holiday. */
 fun workHidden(t: ZonedDateTime, c: ConfigValues): Boolean {
+    if (holidayActive(t, c)) return true
     val from = weekMinutes(c.hideFromDay, c.hideFromMin)
     val to = weekMinutes(c.hideToDay, c.hideToMin)
     val now = weekMinutes(t)
@@ -67,7 +85,10 @@ fun nextScheduleBoundary(t: ZonedDateTime, c: ConfigValues): ZonedDateTime {
     val now = weekMinutes(t)
     val marks = listOf(weekMinutes(c.hideFromDay, c.hideFromMin), weekMinutes(c.hideToDay, c.hideToMin))
     val ahead = marks.map { m -> if (m > now) m - now else m - now + 7 * 1440 }.min()
-    return t.withSecond(0).withNano(0).plusMinutes(ahead.toLong())
+    val weekly = t.withSecond(0).withNano(0).plusMinutes(ahead.toLong())
+    if (!holidayActive(t, c)) return weekly
+    val holidayEnd = LocalDate.ofEpochDay(c.holidayUntil).atStartOfDay(t.zone)
+    return if (holidayEnd.isBefore(weekly)) holidayEnd else weekly
 }
 
 fun isNight(t: ZonedDateTime, c: ConfigValues): Boolean {
