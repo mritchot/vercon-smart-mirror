@@ -10,7 +10,7 @@ data class ConfigValues(
     val hideFromMin: Int = 16 * 60,
     val hideToDay: Int = DayOfWeek.SUNDAY.value,
     val hideToMin: Int = 19 * 60,
-    val nightStartMin: Int = 21 * 60,
+    val nightStartMin: Int = 19 * 60 + 15,
     val nightEndMin: Int = 6 * 60 + 45,
     val awayMinutes: Int = 5,
 )
@@ -23,7 +23,7 @@ class ConfigStore(context: Context) {
         hideFromMin = prefs.getInt("hide_from_min", 16 * 60),
         hideToDay = prefs.getInt("hide_to_day", 7),
         hideToMin = prefs.getInt("hide_to_min", 19 * 60),
-        nightStartMin = prefs.getInt("night_start", 21 * 60),
+        nightStartMin = prefs.getInt("night_start", 19 * 60 + 15),
         nightEndMin = prefs.getInt("night_end", 6 * 60 + 45),
         awayMinutes = prefs.getInt("away_minutes", 5),
     )
