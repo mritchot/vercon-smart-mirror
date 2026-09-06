@@ -1,0 +1,18 @@
+# macOS
+.DS_Store
+
+# Internal working notes, never tracked
+.claude/
+CLAUDE.md
+MEMORY.md
+TODO.md
+TODOARCHIVE.md
+MEMORYARCHIVE.md
+
+# Device recon dumps and partition images: local only
+recon/
+backups/
+
+# Secrets
+.env
+.dev.vars
