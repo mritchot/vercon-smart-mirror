@@ -118,14 +118,14 @@ fun MirrorScreen() {
             .pointerInput(Unit) { detectTapGestures(onLongPress = { currentToggle() }) },
     ) {
         MainBlocks(visible = view == View.MAIN) {
-            Row(Modifier.offset(96.dp, 264.dp)) {
+            Row(Modifier.offset(96.dp, 216.dp)) {
                 Label(now.format(YMD), size = 44, weight = FontWeight.Light, color = p.fg, spacing = 2f, modifier = Modifier.alignByBaseline())
                 Spacer(Modifier.width(24.dp))
                 Label(DAY_SHORT[now.dayOfWeek.value - 1], size = 22, color = p.dim, spacing = 7f, modifier = Modifier.alignByBaseline())
             }
-            Rule(p, top = 348)
+            Rule(p, top = 300)
             weather?.let { w ->
-                Row(Modifier.offset(96.dp, 384.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.offset(96.dp, 336.dp), verticalAlignment = Alignment.CenterVertically) {
                     Label("${w.temp}°", size = 96, weight = FontWeight.Light, color = p.hi, spacing = -2f)
                     Spacer(Modifier.width(32.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -134,7 +134,7 @@ fun MirrorScreen() {
                     }
                 }
             }
-            Rule(p, top = 520)
+            Rule(p, top = 472)
             if (idle) {
                 val hint = flash ?: if (autoIdle) "留守 · USER AWAY" else "IDLE · 長押しで戻る · LONG-PRESS TO RETURN"
                 Label(hint, size = 20, color = p.faint, spacing = 6f,
@@ -143,7 +143,7 @@ fun MirrorScreen() {
         }
 
         MainBlocks(visible = view == View.MAIN && !idle) {
-            AgendaShort(events, now, p, Modifier.offset(96.dp, 556.dp), onTap = { agendaPage = 0; view = View.AGENDA }, onLongPress = { currentToggle() },
+            AgendaShort(events, now, p, Modifier.offset(96.dp, 508.dp), onTap = { agendaPage = 0; view = View.AGENDA }, onLongPress = { currentToggle() },
                 onDay = { d -> dayShown = d; dayFrom = View.MAIN; view = View.DAY })
             VerticalGreeting(greeting, night, p, Modifier.offset(800.dp, 72.dp))
         }
@@ -186,10 +186,11 @@ fun MirrorScreen() {
         }
 
         // The clock is one element in every view and is composed last so it sits
-        // above the agenda, day, and config layers: a tap on it always lands.
+        // above the agenda, day, and config layers: a tap on it always lands. At
+        // 24 px its digits' ink tops out level with the vertical greeting.
         val small = view != View.MAIN
         val scale by animateFloatAsState(if (small) 64f / 176f else 1f, tween(450), label = "clock")
-        val top by animateFloatAsState(if (small) 64f else 72f, tween(450), label = "clockTop")
+        val top by animateFloatAsState(if (small) 64f else 24f, tween(450), label = "clockTop")
         Row(
             Modifier.offset(96.dp, top.dp)
                 .graphicsLayer { scaleX = scale; scaleY = scale; transformOrigin = TransformOrigin(0f, 0f) }

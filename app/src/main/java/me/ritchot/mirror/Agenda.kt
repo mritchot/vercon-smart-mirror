@@ -60,9 +60,9 @@ private const val PAGE_DAYS = 7
  */
 private fun rowCapFor(counts: List<Int>): Int {
     for (cap in DAY_ROW_CAP downTo 1) {
-        var h = (counts.size - 1) * 22
+        var h = (counts.size - 1) * 20
         for (n in counts) {
-            h += 29 + (if (n == 0) 42 else minOf(n, cap) * 44) + (if (n > cap) 34 else 0)
+            h += 26 + (if (n == 0) 39 else minOf(n, cap) * 41) + (if (n > cap) 31 else 0)
         }
         if (h <= GRID_HEIGHT) return cap
     }
@@ -167,13 +167,13 @@ private fun EventRow(e: Event, p: Palette, next: Boolean, width: Int, titleSize:
         Box(Modifier.weight(1f)) {
             Label(e.summary, size = titleSize, color = if (next) p.hi else p.fg, spacing = 1f, ellipsis = true)
         }
-        Label(e.cal.name, size = 18, color = p.faint, spacing = 5f)
+        Label(e.cal.name, size = 16, color = p.faint, spacing = 5f)
     }
 }
 
 @Composable
 private fun SectionLabel(text: String, p: Palette, topGap: Int = 0) {
-    Label(text, size = 22, color = p.dim, spacing = 6f, modifier = Modifier.padding(top = topGap.dp, bottom = 6.dp))
+    Label(text, size = 20, color = p.dim, spacing = 6f, modifier = Modifier.padding(top = topGap.dp, bottom = 6.dp))
 }
 
 /** Today's remaining events and tomorrow's, inside a fixed row budget. */
@@ -193,11 +193,11 @@ fun AgendaShort(events: List<Event>, now: ZonedDateTime, p: Palette, modifier: M
     Column(modifier.width(COLUMN.dp).pointerInput(Unit) { detectTapGestures(onTap = { onTap() }, onLongPress = { onLongPress() }) },
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionLabel("今日 · TODAY", p)
-        if (showToday.isEmpty()) Label("—", size = 26, color = p.faint, spacing = 2f, modifier = Modifier.padding(start = 32.dp))
-        for (e in showToday) EventRow(e, p, e === next, COLUMN, 30, 100, marker = true)
+        if (showToday.isEmpty()) Label("—", size = 24, color = p.faint, spacing = 2f, modifier = Modifier.padding(start = 32.dp))
+        for (e in showToday) EventRow(e, p, e === next, COLUMN, 27, 92, marker = true)
         SectionLabel("明日 · TOMORROW", p, topGap = 20)
-        if (showTomorrow.isEmpty()) Label(if (more > 0) "" else "—", size = 26, color = p.faint, spacing = 2f, modifier = Modifier.padding(start = 32.dp))
-        for (e in showTomorrow) EventRow(e, p, false, COLUMN, 30, 100, marker = true)
+        if (showTomorrow.isEmpty()) Label(if (more > 0) "" else "—", size = 24, color = p.faint, spacing = 2f, modifier = Modifier.padding(start = 32.dp))
+        for (e in showTomorrow) EventRow(e, p, false, COLUMN, 27, 92, marker = true)
         if (more > 0) {
             val overflowDay = if (todayRows.size > showToday.size) today else today.plusDays(1)
             Label("+$more MORE · TAP · 全部", size = 20, color = p.faint, spacing = 6f,
@@ -279,17 +279,17 @@ fun AgendaFull(
         Row(Modifier.offset(y = 184.dp), horizontalArrangement = Arrangement.spacedBy(96.dp)) {
             for (part in listOf(shown.take(4), shown.drop(4))) {
                 val cap = rowCapFor(part.map { byDay[it].orEmpty().size })
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(22.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                     for (d in part) {
                         val rows = byDay[d].orEmpty()
                         Column(
                             Modifier.pointerInput(d) { detectTapGestures(onTap = { onDay(d) }) },
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Label(dayLabel(d), size = 22, color = p.dim, spacing = 6f)
-                            if (rows.isEmpty()) Label("—", size = 26, color = p.faint, spacing = 2f)
-                            for (e in rows.take(cap)) EventRow(e, p, false, 816, 28, 96, marker = false)
-                            if (rows.size > cap) Label("+${rows.size - cap}", size = 20, color = p.faint, spacing = 5f, modifier = Modifier.padding(start = 116.dp))
+                            Label(dayLabel(d), size = 20, color = p.dim, spacing = 6f)
+                            if (rows.isEmpty()) Label("—", size = 24, color = p.faint, spacing = 2f)
+                            for (e in rows.take(cap)) EventRow(e, p, false, 816, 25, 88, marker = false)
+                            if (rows.size > cap) Label("+${rows.size - cap}", size = 18, color = p.faint, spacing = 5f, modifier = Modifier.padding(start = 108.dp))
                         }
                     }
                 }
@@ -325,9 +325,9 @@ fun DayView(events: List<Event>, day: LocalDate, now: ZonedDateTime, p: Palette,
         }
         Row(Modifier.offset(y = 184.dp), horizontalArrangement = Arrangement.spacedBy(96.dp)) {
             for (part in listOf(rows.take(perColumn), rows.drop(perColumn).take(perColumn))) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (part.isEmpty() && rows.isEmpty()) Label("—", size = 26, color = p.faint, spacing = 2f)
-                    for (e in part) EventRow(e, p, false, 816, 30, 100, marker = false)
+                    for (e in part) EventRow(e, p, false, 816, 27, 92, marker = false)
                 }
             }
         }
