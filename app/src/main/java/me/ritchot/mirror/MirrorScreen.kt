@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -50,6 +51,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
@@ -96,6 +100,32 @@ fun MirrorScreen() {
         else -> Screen.AWAKE
     }
     LaunchedEffect(presence.present) { if (presence.present) lastTouch = System.currentTimeMillis() }
+
+    // Sleep switches the display off when the app is a device admin (see Sleeper);
+    // otherwise a black shroud stands in. The tap that wakes the panel never reaches
+    // the app, so a resume counts as a touch, and the phone coming home wakes it.
+    var shroud by remember { mutableStateOf(false) }
+    var wasAsleep by remember { mutableStateOf(false) }
+    LaunchedEffect(screen) {
+        if (screen == Screen.SLEEP) {
+            shroud = !Sleeper.sleep(context)
+            wasAsleep = true
+        } else {
+            shroud = false
+            if (wasAsleep) {
+                wasAsleep = false
+                Sleeper.wake(context)
+            }
+        }
+    }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) lastTouch = System.currentTimeMillis()
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
 
     // Guest lock: a manual idle ends only with the corner pattern, twice around
     // from the top left. Wrong corner or a long pause starts over.
@@ -305,8 +335,9 @@ fun MirrorScreen() {
             }
         }
 
-        // Asleep: a black shroud above everything; its first touch only wakes the panel.
-        if (screen == Screen.SLEEP) {
+        // Asleep without a device-admin grant: a black shroud above everything; its
+        // first touch only wakes the panel.
+        if (shroud) {
             Box(
                 Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) {
                     awaitEachGesture {
