@@ -17,9 +17,15 @@ set -u
 if [[ "${1:-}" == "--find" ]]; then
   [[ -n "${MIRROR_MAC:-}" ]] || { echo "set MIRROR_MAC=aa:bb:cc:dd:ee:ff" >&2; exit 2; }
   mac="$(echo "$MIRROR_MAC" | tr 'A-F' 'a-f' | sed -E 's/(^|:)0([0-9a-f])/\1\2/g')"
-  if command -v nmap >/dev/null; then
-    subnet="$(ipconfig getifaddr en0 2>/dev/null | sed -E 's/\.[0-9]+$/.0\/24/')"
-    [[ -n "$subnet" ]] && sudo nmap -sn "$subnet" >/dev/null 2>&1
+  # Populate the ARP table. Root nmap does an ARP sweep; when sudo has no tty
+  # to prompt on, a plain ping sweep resolves ARP for every live host instead.
+  base="$(ipconfig getifaddr en0 2>/dev/null | sed -E 's/\.[0-9]+$//')"
+  if [[ -n "$base" ]]; then
+    if command -v nmap >/dev/null && sudo -n true 2>/dev/null; then
+      sudo -n nmap -sn "$base.0/24" >/dev/null 2>&1
+    else
+      seq 1 254 | xargs -P 64 -I{} sh -c "ping -c 1 -W 300 -q $base.{} >/dev/null 2>&1"
+    fi
   fi
   arp -a | grep -i "$mac" || { echo "MAC $MIRROR_MAC not in ARP table; open the mirror's Wi-Fi settings or the router client list." >&2; exit 1; }
   exit 0
