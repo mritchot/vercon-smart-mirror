@@ -5,7 +5,13 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import android.view.WindowManager
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -84,16 +90,21 @@ fun MirrorScreen() {
     var dayShown by remember { mutableStateOf(now.toLocalDate()) }
     var dayFrom by remember { mutableStateOf(View.AGENDA) }
     var cityIndex by remember { mutableIntStateOf(0) }
-    val city = CITIES[cityIndex]
-    val cityNow = now.withZoneSameInstant(city.zone)
+    var slideDir by remember { mutableIntStateOf(1) }
     // A visited city falls back to home after a while, and idle always shows home.
     LaunchedEffect(cityIndex) {
         if (cityIndex != 0) {
             delay(90_000L)
+            slideDir = -1
             cityIndex = 0
         }
     }
-    LaunchedEffect(idle) { if (idle) cityIndex = 0 }
+    LaunchedEffect(idle) { if (idle) { slideDir = -1; cityIndex = 0 } }
+    // City blocks slide in the swipe direction; the seconds tick underneath without re-animating.
+    val citySlide: AnimatedContentTransitionScope<Int>.() -> ContentTransform = {
+        (slideInHorizontally(tween(420)) { w -> slideDir * w / 3 } + fadeIn(tween(320)))
+            .togetherWith(slideOutHorizontally(tween(320)) { w -> -slideDir * w / 3 } + fadeOut(tween(220)))
+    }
 
     val night = isNight(now, cfg)
     val p = if (night) NightPalette else DayPalette
@@ -129,29 +140,36 @@ fun MirrorScreen() {
             .pointerInput(Unit) { detectTapGestures(onLongPress = { currentToggle() }) },
     ) {
         MainBlocks(visible = view == View.MAIN, modifier = if (idle) Modifier else Modifier.swipeHorizontal(cityIndex) { dir ->
+            slideDir = dir
             cityIndex = (cityIndex + dir + CITIES.size) % CITIES.size
         }) {
-            Row(Modifier.offset(96.dp, 216.dp)) {
-                Label(cityNow.format(YMD), size = 44, weight = FontWeight.Light, color = p.fg, spacing = 2f, modifier = Modifier.alignByBaseline())
-                Spacer(Modifier.width(24.dp))
-                Label(DAY_SHORT[cityNow.dayOfWeek.value - 1], size = 22, color = p.dim, spacing = 7f, modifier = Modifier.alignByBaseline())
-                if (cityIndex != 0) {
-                    Spacer(Modifier.width(24.dp))
-                    Label("· ${city.kana} · ${offsetLabel(cityNow, now)}", size = 22, color = p.dim, spacing = 5f, modifier = Modifier.alignByBaseline())
-                }
-            }
             Rule(p, top = 300)
-            weather[city.name]?.let { w ->
-                Row(Modifier.offset(96.dp, 336.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Label("${w.temp}°", size = 96, weight = FontWeight.Light, color = p.hi, spacing = -2f)
-                    Spacer(Modifier.width(32.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Label("${w.cond} ${w.kana}", size = 26, color = p.fg, spacing = 5f)
-                        Label("H ${w.hi}° / L ${w.lo}° · ${city.name}", size = 22, color = p.dim, spacing = 5f)
+            Rule(p, top = 472)
+            AnimatedContent(targetState = cityIndex, transitionSpec = citySlide, label = "cityBlocks") { idx ->
+                val c = CITIES[idx]
+                val t = now.withZoneSameInstant(c.zone)
+                Box(Modifier.fillMaxSize()) {
+                    Row(Modifier.offset(96.dp, 216.dp)) {
+                        Label(t.format(YMD), size = 44, weight = FontWeight.Light, color = p.fg, spacing = 2f, modifier = Modifier.alignByBaseline())
+                        Spacer(Modifier.width(24.dp))
+                        Label(DAY_SHORT[t.dayOfWeek.value - 1], size = 22, color = p.dim, spacing = 7f, modifier = Modifier.alignByBaseline())
+                        if (idx != 0) {
+                            Spacer(Modifier.width(24.dp))
+                            Label("· ${c.kana} · ${offsetLabel(t, now)}", size = 22, color = p.dim, spacing = 5f, modifier = Modifier.alignByBaseline())
+                        }
+                    }
+                    weather[c.name]?.let { w ->
+                        Row(Modifier.offset(96.dp, 336.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Label("${w.temp}°", size = 96, weight = FontWeight.Light, color = p.hi, spacing = -2f)
+                            Spacer(Modifier.width(32.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Label("${w.cond} ${w.kana}", size = 26, color = p.fg, spacing = 5f)
+                                Label("H ${w.hi}° / L ${w.lo}° · ${c.name}", size = 22, color = p.dim, spacing = 5f)
+                            }
+                        }
                     }
                 }
             }
-            Rule(p, top = 472)
             if (idle) {
                 val hint = flash ?: if (autoIdle) "留守 · USER AWAY" else "IDLE · 長押しで戻る · LONG-PRESS TO RETURN"
                 Label(hint, size = 20, color = p.faint, spacing = 6f,
@@ -208,7 +226,7 @@ fun MirrorScreen() {
         val small = view != View.MAIN
         val scale by animateFloatAsState(if (small) 64f / 176f else 1f, tween(450), label = "clock")
         val top by animateFloatAsState(if (small) 64f else 24f, tween(450), label = "clockTop")
-        Row(
+        Box(
             Modifier.offset(96.dp, top.dp)
                 .graphicsLayer { scaleX = scale; scaleY = scale; transformOrigin = TransformOrigin(0f, 0f) }
                 .clockTaps(
@@ -222,11 +240,15 @@ fun MirrorScreen() {
                     countMaintenance = view == View.MAIN,
                     onLongPress = { currentToggle() },
                 ),
-            horizontalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            // Seconds share the date's size and the dim tone, sitting on the main figures' baseline.
-            Label(cityNow.format(HHMM), size = 176, weight = FontWeight.Light, color = p.hi, spacing = -4f, modifier = Modifier.alignByBaseline())
-            Label(cityNow.format(SS), size = 44, weight = FontWeight.Light, color = p.dim, spacing = 2f, modifier = Modifier.alignByBaseline())
+            AnimatedContent(targetState = cityIndex, transitionSpec = citySlide, label = "cityClock") { idx ->
+                val t = now.withZoneSameInstant(CITIES[idx].zone)
+                Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                    // Seconds share the date's size and the dim tone, sitting on the main figures' baseline.
+                    Label(t.format(HHMM), size = 176, weight = FontWeight.Light, color = p.hi, spacing = -4f, modifier = Modifier.alignByBaseline())
+                    Label(t.format(SS), size = 44, weight = FontWeight.Light, color = p.dim, spacing = 2f, modifier = Modifier.alignByBaseline())
+                }
+            }
         }
     }
 }
