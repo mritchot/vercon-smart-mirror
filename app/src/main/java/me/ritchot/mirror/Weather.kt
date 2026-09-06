@@ -42,6 +42,7 @@ private const val ENDPOINT = "https://api.open-meteo.com/v1/forecast" +
 
 private const val REFRESH_MS = 30L * 60_000L
 private const val RETRY_MS = 5L * 60_000L
+private const val FIRST_RETRY_MS = 30_000L
 
 suspend fun fetchWeather(): Weather = withContext(Dispatchers.IO) {
     val conn = URL(ENDPOINT).openConnection() as HttpURLConnection
@@ -64,11 +65,15 @@ suspend fun fetchWeather(): Weather = withContext(Dispatchers.IO) {
     }
 }
 
-/** Latest forecast, or null until the first fetch lands. Keeps the last value across failures. */
+/**
+ * Latest forecast, or null until the first fetch lands. Keeps the last value
+ * across failures, retries quickly while the panel still shows nothing, and
+ * restarts when the network comes back.
+ */
 @Composable
-fun rememberWeather(): State<Weather?> {
+fun rememberWeather(networkVersion: Int): State<Weather?> {
     val state = remember { mutableStateOf<Weather?>(null) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(networkVersion) {
         while (isActive) {
             val ok = try {
                 state.value = fetchWeather()
@@ -79,7 +84,7 @@ fun rememberWeather(): State<Weather?> {
                 Log.w("Mirror", "weather fetch failed: ${e.javaClass.simpleName}: ${e.message}")
                 false
             }
-            delay(if (ok) REFRESH_MS else RETRY_MS)
+            delay(if (ok) REFRESH_MS else if (state.value == null) FIRST_RETRY_MS else RETRY_MS)
         }
     }
     return state
