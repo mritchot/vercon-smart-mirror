@@ -1,8 +1,12 @@
 package me.ritchot.mirror
 
 import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.provider.Settings
 import android.view.WindowManager
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +21,11 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -34,6 +43,8 @@ import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle as JavaTextStyle
 import java.util.Locale
 
+private const val MAINTENANCE_TAPS = 13
+
 private val HHMM: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 private val YMD: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy.MM.dd")
 
@@ -50,7 +61,7 @@ fun MirrorScreen() {
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         Label(now.format(HHMM), size = 176, weight = FontWeight.Light, color = p.hi, spacing = -4,
-            modifier = Modifier.offset(96.dp, 72.dp))
+            modifier = Modifier.offset(96.dp, 72.dp).maintenanceTaps())
 
         Row(Modifier.offset(96.dp, 264.dp)) {
             Label(now.format(YMD), size = 44, weight = FontWeight.Light, color = p.fg, spacing = 2,
@@ -134,6 +145,36 @@ private fun Modifier.rotatedClockwise(): Modifier = layout { measurable, constra
             x = -(placeable.width - placeable.height) / 2,
             y = (placeable.width - placeable.height) / 2,
         ) { rotationZ = 90f }
+    }
+}
+
+/**
+ * Thirteen quick taps on the clock open Android Settings. With the stock
+ * launcher disabled this is the only on-glass route to Developer options if
+ * wireless debugging drops after a reboot. Thirteen keeps guests out of it.
+ */
+@Composable
+private fun Modifier.maintenanceTaps(): Modifier {
+    val context = LocalContext.current
+    var taps by remember { mutableIntStateOf(0) }
+    var lastTap by remember { mutableLongStateOf(0L) }
+    return pointerInput(Unit) {
+        detectTapGestures(onTap = {
+            val t = System.currentTimeMillis()
+            taps = if (t - lastTap < 1500L) taps + 1 else 1
+            lastTap = t
+            if (taps >= MAINTENANCE_TAPS) {
+                taps = 0
+                openSettings(context)
+            }
+        })
+    }
+}
+
+private fun openSettings(context: Context) {
+    try {
+        context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (_: Exception) {
     }
 }
 

@@ -1,5 +1,6 @@
 package me.ritchot.mirror
 
+import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -75,6 +76,7 @@ fun rememberWeather(): State<Weather?> {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                Log.w("Mirror", "weather fetch failed: ${e.javaClass.simpleName}: ${e.message}")
                 false
             }
             delay(if (ok) REFRESH_MS else RETRY_MS)
