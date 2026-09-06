@@ -83,6 +83,17 @@ fun MirrorScreen() {
     var agendaPage by remember { mutableIntStateOf(0) }
     var dayShown by remember { mutableStateOf(now.toLocalDate()) }
     var dayFrom by remember { mutableStateOf(View.AGENDA) }
+    var cityIndex by remember { mutableIntStateOf(0) }
+    val city = CITIES[cityIndex]
+    val cityNow = now.withZoneSameInstant(city.zone)
+    // A visited city falls back to home after a while, and idle always shows home.
+    LaunchedEffect(cityIndex) {
+        if (cityIndex != 0) {
+            delay(90_000L)
+            cityIndex = 0
+        }
+    }
+    LaunchedEffect(idle) { if (idle) cityIndex = 0 }
 
     val night = isNight(now, cfg)
     val p = if (night) NightPalette else DayPalette
@@ -117,20 +128,26 @@ fun MirrorScreen() {
         Modifier.fillMaxSize().background(Color.Black)
             .pointerInput(Unit) { detectTapGestures(onLongPress = { currentToggle() }) },
     ) {
-        MainBlocks(visible = view == View.MAIN) {
+        MainBlocks(visible = view == View.MAIN, modifier = if (idle) Modifier else Modifier.swipeHorizontal(cityIndex) { dir ->
+            cityIndex = (cityIndex + dir + CITIES.size) % CITIES.size
+        }) {
             Row(Modifier.offset(96.dp, 216.dp)) {
-                Label(now.format(YMD), size = 44, weight = FontWeight.Light, color = p.fg, spacing = 2f, modifier = Modifier.alignByBaseline())
+                Label(cityNow.format(YMD), size = 44, weight = FontWeight.Light, color = p.fg, spacing = 2f, modifier = Modifier.alignByBaseline())
                 Spacer(Modifier.width(24.dp))
-                Label(DAY_SHORT[now.dayOfWeek.value - 1], size = 22, color = p.dim, spacing = 7f, modifier = Modifier.alignByBaseline())
+                Label(DAY_SHORT[cityNow.dayOfWeek.value - 1], size = 22, color = p.dim, spacing = 7f, modifier = Modifier.alignByBaseline())
+                if (cityIndex != 0) {
+                    Spacer(Modifier.width(24.dp))
+                    Label("· ${city.kana} · ${offsetLabel(cityNow, now)}", size = 22, color = p.dim, spacing = 5f, modifier = Modifier.alignByBaseline())
+                }
             }
             Rule(p, top = 300)
-            weather?.let { w ->
+            weather[city.name]?.let { w ->
                 Row(Modifier.offset(96.dp, 336.dp), verticalAlignment = Alignment.CenterVertically) {
                     Label("${w.temp}°", size = 96, weight = FontWeight.Light, color = p.hi, spacing = -2f)
                     Spacer(Modifier.width(32.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Label("${w.cond} ${w.kana}", size = 26, color = p.fg, spacing = 5f)
-                        Label("H ${w.hi}° / L ${w.lo}° · SINGAPORE", size = 22, color = p.dim, spacing = 5f)
+                        Label("H ${w.hi}° / L ${w.lo}° · ${city.name}", size = 22, color = p.dim, spacing = 5f)
                     }
                 }
             }
@@ -208,21 +225,33 @@ fun MirrorScreen() {
             horizontalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             // Seconds share the date's size and the dim tone, sitting on the main figures' baseline.
-            Label(now.format(HHMM), size = 176, weight = FontWeight.Light, color = p.hi, spacing = -4f, modifier = Modifier.alignByBaseline())
-            Label(now.format(SS), size = 44, weight = FontWeight.Light, color = p.dim, spacing = 2f, modifier = Modifier.alignByBaseline())
+            Label(cityNow.format(HHMM), size = 176, weight = FontWeight.Light, color = p.hi, spacing = -4f, modifier = Modifier.alignByBaseline())
+            Label(cityNow.format(SS), size = 44, weight = FontWeight.Light, color = p.dim, spacing = 2f, modifier = Modifier.alignByBaseline())
         }
     }
 }
 
 @Composable
-private fun androidx.compose.foundation.layout.BoxScope.MainBlocks(visible: Boolean, content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) {
+private fun androidx.compose.foundation.layout.BoxScope.MainBlocks(
+    visible: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit,
+) {
     AnimatedVisibility(
         visible = visible,
         enter = fadeIn(tween(400, delayMillis = 100)) + slideInVertically(tween(400, delayMillis = 100)) { -16 },
         exit = fadeOut(tween(250)) + slideOutVertically(tween(250)) { -16 },
     ) {
-        Box(Modifier.fillMaxSize(), content = content)
+        Box(Modifier.fillMaxSize().then(modifier), content = content)
     }
+}
+
+/** Hours ahead of or behind home, as shown beside a visited city. */
+private fun offsetLabel(there: ZonedDateTime, home: ZonedDateTime): String {
+    val minutes = (there.offset.totalSeconds - home.offset.totalSeconds) / 60
+    val sign = if (minutes >= 0) "+" else "-"
+    val abs = kotlin.math.abs(minutes)
+    return if (abs % 60 == 0) "$sign${abs / 60}H" else "$sign${abs / 60}H${abs % 60}"
 }
 
 @Composable

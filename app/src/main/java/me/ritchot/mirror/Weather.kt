@@ -14,9 +14,21 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.time.ZoneId
 import kotlin.math.roundToInt
 
 class Weather(val temp: Int, val hi: Int, val lo: Int, val cond: String, val kana: String)
+
+/** Home first; the rest are the cities on my phone, reached by a swipe on the main screen. */
+class City(val name: String, val kana: String, val zone: ZoneId, val lat: String, val lon: String)
+
+val CITIES: List<City> = listOf(
+    City("SINGAPORE", "シンガポール", ZoneId.of("Asia/Singapore"), "1.29", "103.84"),
+    City("SYDNEY", "シドニー", ZoneId.of("Australia/Sydney"), "-33.87", "151.21"),
+    City("TOKYO", "東京", ZoneId.of("Asia/Tokyo"), "35.68", "139.69"),
+    City("EDMONTON", "エドモントン", ZoneId.of("America/Edmonton"), "53.55", "-113.49"),
+    City("TORONTO", "トロント", ZoneId.of("America/Toronto"), "43.65", "-79.38"),
+)
 
 /** WMO weather codes to a display pair, as in jp-startpage. */
 private val WMO: Map<Int, Pair<String, String>> = mapOf(
@@ -32,11 +44,9 @@ private val WMO: Map<Int, Pair<String, String>> = mapOf(
     95 to ("THUNDERSTORM" to "雷雨"), 96 to ("HAIL STORM" to "雹"), 99 to ("HAIL STORM" to "雹"),
 )
 
-/** Fixed to the apartment, rounded to about a kilometre. */
-private const val LATITUDE = "1.29"
-private const val LONGITUDE = "103.84"
-private const val ENDPOINT = "https://api.open-meteo.com/v1/forecast" +
-    "?latitude=$LATITUDE&longitude=$LONGITUDE" +
+/** Coordinates are rounded to about a kilometre. */
+private fun endpoint(city: City): String = "https://api.open-meteo.com/v1/forecast" +
+    "?latitude=${city.lat}&longitude=${city.lon}" +
     "&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min" +
     "&forecast_days=1&timezone=auto"
 
@@ -44,8 +54,8 @@ private const val REFRESH_MS = 30L * 60_000L
 private const val RETRY_MS = 5L * 60_000L
 private const val FIRST_RETRY_MS = 30_000L
 
-suspend fun fetchWeather(): Weather = withContext(Dispatchers.IO) {
-    val conn = URL(ENDPOINT).openConnection() as HttpURLConnection
+suspend fun fetchWeather(city: City): Weather = withContext(Dispatchers.IO) {
+    val conn = URL(endpoint(city)).openConnection() as HttpURLConnection
     conn.connectTimeout = 10_000
     conn.readTimeout = 10_000
     try {
@@ -66,25 +76,33 @@ suspend fun fetchWeather(): Weather = withContext(Dispatchers.IO) {
 }
 
 /**
- * Latest forecast, or null until the first fetch lands. Keeps the last value
- * across failures, retries quickly while the panel still shows nothing, and
- * restarts when the network comes back.
+ * Latest forecast per city, keyed by name, empty until fetches land. Keeps
+ * old values across failures, retries quickly while home is still missing,
+ * and restarts when the network comes back.
  */
 @Composable
-fun rememberWeather(networkVersion: Int): State<Weather?> {
-    val state = remember { mutableStateOf<Weather?>(null) }
+fun rememberWeather(networkVersion: Int): State<Map<String, Weather>> {
+    val state = remember { mutableStateOf<Map<String, Weather>>(emptyMap()) }
     LaunchedEffect(networkVersion) {
         while (isActive) {
-            val ok = try {
-                state.value = fetchWeather()
-                true
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w("Mirror", "weather fetch failed: ${e.javaClass.simpleName}: ${e.message}")
-                false
+            var failed = false
+            for (city in CITIES) {
+                try {
+                    state.value = state.value + (city.name to fetchWeather(city))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    failed = true
+                    Log.w("Mirror", "weather ${city.name} failed: ${e.javaClass.simpleName}: ${e.message}")
+                }
             }
-            delay(if (ok) REFRESH_MS else if (state.value == null) FIRST_RETRY_MS else RETRY_MS)
+            delay(
+                when {
+                    !failed -> REFRESH_MS
+                    state.value[CITIES[0].name] == null -> FIRST_RETRY_MS
+                    else -> RETRY_MS
+                },
+            )
         }
     }
     return state

@@ -39,7 +39,7 @@ fun ConfigScreen(
         Label("設定", size = 44, color = p.hi, weight = FontWeight.Light, family = MPlusCode)
         Label("CONFIG · 設定は保存されます", size = 22, color = p.dim, spacing = 6f, modifier = Modifier.padding(bottom = 6.dp))
     }
-    Column(Modifier.padding(start = 96.dp, top = 168.dp, end = 96.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(Modifier.padding(start = 96.dp, top = 150.dp, end = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Section("WORK CALENDAR HIDDEN · 仕事カレンダー非表示", p)
         StepperRow("FROM", p,
             DAY_SHORT[cfg.hideFromDay - 1], { onChange(cfg.copy(hideFromDay = cycleDay(cfg.hideFromDay, -1))) }, { onChange(cfg.copy(hideFromDay = cycleDay(cfg.hideFromDay, 1))) },
@@ -81,11 +81,11 @@ fun ConfigScreen(
             }
         }
         Label("FEEDS AND PRESENCE ARE SET OVER ADB · SET_FEEDS BROADCAST", size = 18, color = p.faint, spacing = 5f)
-        Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             Button("REFRESH · 更新", p, onRefresh)
+            Button("BACK · 戻る", p, onBack)
             if (importResult != null) Label(importResult, size = 20, color = p.faint, spacing = 4f, modifier = Modifier.align(Alignment.CenterVertically))
         }
-        Button("BACK · 戻る", p, onBack)
     }
 }
 
