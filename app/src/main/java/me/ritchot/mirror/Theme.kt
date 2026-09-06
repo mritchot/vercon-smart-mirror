@@ -14,13 +14,14 @@ val DayPalette = Palette(
     box = Color(0x8CD9D2C0),
 )
 
+// A step deeper than the mock's brick red, at my request on the glass.
 val NightPalette = Palette(
-    hi = Color(0xFFB5462F),
-    fg = Color(0xFF9A3C29),
-    dim = Color(0x8CB5462F),
-    faint = Color(0x66B5462F),
-    rule = Color(0x38B5462F),
-    box = Color(0x8CB5462F),
+    hi = Color(0xFFA6341F),
+    fg = Color(0xFF8A2C1B),
+    dim = Color(0x8CA6341F),
+    faint = Color(0x66A6341F),
+    rule = Color(0x38A6341F),
+    box = Color(0x8CA6341F),
 )
 
 class Greeting(val kana: String, val english: String)
