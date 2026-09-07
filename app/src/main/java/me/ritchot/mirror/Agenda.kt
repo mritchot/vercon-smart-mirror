@@ -50,29 +50,44 @@ private const val RETRY_MS = 2L * 60_000L
 private const val RELAUNCH_AFTER_FAILURES = 4
 private const val WINDOW_DAYS = 15L
 /*
- * Main-screen agenda: the column starts at y=508 and must end above the 24 px bottom
- * margin, so 548 px hold the two section labels, the footer, and MAIN_ROW_BUDGET rows.
- * Measured boxes are about 1.3 times the type size: a 20 px row is 26 px, so twelve rows
- * at an 8 px gap plus the labels end near y=1036.
+ * Both agenda views share one bottom line, BOTTOM_MARGIN above the panel's edge,
+ * where the 14-day view's hint sits. Measured text boxes are about 1.3 times the
+ * type size (a 20 px row is 26 px), which is what the row budgets below count.
  */
-private const val MAIN_ROW_BUDGET = 12
+private const val BOTTOM_MARGIN = 56
+private const val PANEL_HEIGHT = 1080
+
+// Main screen: the column starts at y=508 and holds two section labels, the footer,
+// and as many rows as fit above the bottom line.
+private const val MAIN_TOP = 508
 private const val MAIN_TITLE = 20
 private const val MAIN_LABEL = 15
 private const val MAIN_TIME_WIDTH = 72
-private const val MAIN_ROW_GAP = 8
-private const val DAY_ROW_CAP = 4
-private const val GRID_HEIGHT = 800
+private const val MAIN_ROW_GAP = 4
+private const val MAIN_ROW_HEIGHT = 26
+private const val MAIN_FIXED = 26 + 42 + 36 // TODAY label, TOMORROW label with its gap, footer
+private val MAIN_ROW_BUDGET: Int =
+    (PANEL_HEIGHT - BOTTOM_MARGIN - MAIN_TOP - MAIN_FIXED - 2 * MAIN_ROW_GAP) / (MAIN_ROW_HEIGHT + MAIN_ROW_GAP)
+
+// 14-day view: two weekly pages, each a four-day and a three-day column from y=184.
+private const val DAY_ROW_CAP = 14
+private const val GRID_HEIGHT = PANEL_HEIGHT - BOTTOM_MARGIN - 26 - 14 - 184 // above the hint's box
 private const val PAGE_DAYS = 7
+private const val WEEK_TITLE = 19
+private const val WEEK_LABEL = 15
+private const val WEEK_ROW_GAP = 6
+private const val WEEK_DAY_GAP = 16
 
 /**
  * The largest per-day row cap whose column still fits the panel. Heights are the
  * measured text boxes (about 1.3 times the type size), not the nominal sizes.
  */
 private fun rowCapFor(counts: List<Int>): Int {
+    val row = 25 + WEEK_ROW_GAP // a 19 px row's box plus the gap below it
     for (cap in DAY_ROW_CAP downTo 1) {
-        var h = (counts.size - 1) * 20
+        var h = (counts.size - 1) * WEEK_DAY_GAP
         for (n in counts) {
-            h += 26 + (if (n == 0) 39 else minOf(n, cap) * 41) + (if (n > cap) 31 else 0)
+            h += 20 + WEEK_ROW_GAP + (if (n == 0) 23 else minOf(n, cap) * row - WEEK_ROW_GAP) + (if (n > cap) WEEK_ROW_GAP + 18 else 0)
         }
         if (h <= GRID_HEIGHT) return cap
     }
@@ -295,17 +310,17 @@ fun AgendaFull(
         Row(Modifier.offset(y = 184.dp), horizontalArrangement = Arrangement.spacedBy(96.dp)) {
             for (part in listOf(shown.take(4), shown.drop(4))) {
                 val cap = rowCapFor(part.map { byDay[it].orEmpty().size })
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(WEEK_DAY_GAP.dp)) {
                     for (d in part) {
                         val rows = byDay[d].orEmpty()
                         Column(
                             Modifier.pointerInput(d) { detectTapGestures(onTap = { onDay(d) }) },
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(WEEK_ROW_GAP.dp),
                         ) {
-                            Label(dayLabel(d), size = 20, color = p.dim, spacing = 6f)
-                            if (rows.isEmpty()) Label("—", size = 24, color = p.faint, spacing = 2f)
-                            for (e in rows.take(cap)) EventRow(e, p, false, 816, 25, 88, marker = false)
-                            if (rows.size > cap) Label("+${rows.size - cap}", size = 18, color = p.faint, spacing = 5f, modifier = Modifier.padding(start = 108.dp))
+                            Label(dayLabel(d), size = WEEK_LABEL, color = p.dim, spacing = 6f)
+                            if (rows.isEmpty()) Label("—", size = 18, color = p.faint, spacing = 2f)
+                            for (e in rows.take(cap)) EventRow(e, p, false, 816, WEEK_TITLE, 66, marker = false, gap = 16, calSize = 12)
+                            if (rows.size > cap) Label("+${rows.size - cap}", size = 14, color = p.faint, spacing = 5f, modifier = Modifier.padding(start = 82.dp))
                         }
                     }
                 }
