@@ -8,7 +8,8 @@ import java.time.ZonedDateTime
 /**
  * Everything the config panel can change. Minutes are minutes after midnight;
  * days use DayOfWeek values, Monday = 1; the holiday is an epoch day, 0 = off;
- * dim and sleep are minutes without a touch, 0 = never.
+ * dim and sleep are minutes without a touch, 0 = never; volume is in tenths;
+ * lamp level and warmth are percentages (warmth 0 = white strip only, 100 = warm only).
  */
 data class ConfigValues(
     val hideFromDay: Int = DayOfWeek.FRIDAY.value,
@@ -21,6 +22,10 @@ data class ConfigValues(
     val holidayUntil: Long = 0L,
     val dimMinutes: Int = 20,
     val sleepMinutes: Int = 30,
+    val volume: Int = 6,
+    val micMuted: Boolean = false,
+    val lampLevel: Int = 50,
+    val lampWarmth: Int = 50,
 )
 
 class ConfigStore(context: Context) {
@@ -37,6 +42,10 @@ class ConfigStore(context: Context) {
         holidayUntil = prefs.getLong("holiday_until", 0L),
         dimMinutes = prefs.getInt("dim_minutes", 20),
         sleepMinutes = prefs.getInt("sleep_minutes", 30),
+        volume = prefs.getInt("volume", 6),
+        micMuted = prefs.getBoolean("mic_muted", false),
+        lampLevel = prefs.getInt("lamp_level", 50),
+        lampWarmth = prefs.getInt("lamp_warmth", 50),
     )
 
     fun save(c: ConfigValues) {
@@ -47,6 +56,8 @@ class ConfigStore(context: Context) {
             .putInt("away_minutes", c.awayMinutes)
             .putLong("holiday_until", c.holidayUntil)
             .putInt("dim_minutes", c.dimMinutes).putInt("sleep_minutes", c.sleepMinutes)
+            .putInt("volume", c.volume).putBoolean("mic_muted", c.micMuted)
+            .putInt("lamp_level", c.lampLevel).putInt("lamp_warmth", c.lampWarmth)
             .apply()
     }
 

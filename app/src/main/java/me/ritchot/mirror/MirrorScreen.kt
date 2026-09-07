@@ -40,6 +40,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -59,6 +60,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 
@@ -150,9 +152,32 @@ fun MirrorScreen() {
 
     var lightOn by remember { mutableStateOf(Light.isOn()) }
     val toggleLight: () -> Unit = {
-        Light.set(!lightOn)?.let { lightOn = it }
+        Light.set(!lightOn, cfg.lampLevel, cfg.lampWarmth)?.let { lightOn = it }
     }
-    val currentToggleLight by rememberUpdatedState(toggleLight)
+    LaunchedEffect(cfg.lampLevel, cfg.lampWarmth) { if (lightOn) Light.set(true, cfg.lampLevel, cfg.lampWarmth) }
+    // Three quick taps on the empty right side toggle the lamp.
+    val tapTimes = remember { ArrayDeque<Long>() }
+    val rightTap: () -> Unit = {
+        val t = System.currentTimeMillis()
+        tapTimes.addLast(t)
+        while (tapTimes.size > 3) tapTimes.removeFirst()
+        if (tapTimes.size == 3 && t - tapTimes.first() < TRIPLE_TAP_MS) {
+            tapTimes.clear()
+            toggleLight()
+        }
+    }
+    val currentRightTap by rememberUpdatedState(rightTap)
+    // Sound settings apply at start and on change. The mute is re-asserted every
+    // minute so a call app that switches the microphone back on does not keep it on.
+    LaunchedEffect(cfg.volume) { Sound.applyVolume(context, cfg.volume) }
+    LaunchedEffect(cfg.micMuted) {
+        while (true) {
+            Sound.applyMic(context, cfg.micMuted)
+            delay(60_000)
+        }
+    }
+    val scope = rememberCoroutineScope()
+    var soundResult by remember { mutableStateOf<String?>(null) }
     var manualMode by remember { mutableStateOf<Mode?>(null) }
     var manualUntil by remember { mutableStateOf<ZonedDateTime?>(null) }
     var importResult by remember { mutableStateOf<String?>(null) }
@@ -216,8 +241,10 @@ fun MirrorScreen() {
             .pointerInput(Unit) {
                 detectTapGestures(
                     onLongPress = { currentToggle() },
-                    onDoubleTap = { pos -> if (pos.x > size.width / 2) currentToggleLight() },
-                    onTap = { pos -> if (currentIdle) cornerOf(pos.x, pos.y, size.width, size.height)?.let { currentCorner(it) } },
+                    onTap = { pos ->
+                        if (pos.x > size.width / 2) currentRightTap()
+                        if (currentIdle) cornerOf(pos.x, pos.y, size.width, size.height)?.let { currentCorner(it) }
+                    },
                 )
             },
     ) {
@@ -295,8 +322,9 @@ fun MirrorScreen() {
         AnimatedVisibility(visible = view == View.CONFIG, enter = fadeIn(tween(300)), exit = fadeOut(tween(200))) {
             Box(Modifier.fillMaxSize()) {
                 ConfigScreen(
-                    cfg, calendar.status, presence, phoneIp, now.toLocalDate(), importResult, p,
+                    cfg, calendar.status, presence, phoneIp, now.toLocalDate(), importResult, soundResult, p,
                     onChange = { c -> cfg = c; store.save(c) },
+                    onSoundTest = { scope.launch { Sound.test(context) { soundResult = it } } },
                     onRefresh = { refreshKey++; importResult = "REFRESHING" },
                     onBack = { view = View.AGENDA },
                 )
@@ -464,6 +492,7 @@ enum class Corner { TL, TR, BR, BL }
 private val PATTERN = listOf(Corner.TL, Corner.TR, Corner.BR, Corner.BL, Corner.TL, Corner.TR, Corner.BR, Corner.BL)
 private const val PATTERN_GAP_MS = 6_000L
 private const val CORNER_PX = 420f
+private const val TRIPLE_TAP_MS = 900L
 
 private fun cornerOf(x: Float, y: Float, w: Int, h: Int): Corner? {
     val left = x < CORNER_PX

@@ -1,6 +1,13 @@
 package me.ritchot.mirror
 
 import android.util.Log
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -292,7 +299,7 @@ fun AgendaFull(
     ) {
         Row(Modifier.offset(x = 248.dp, y = 76.dp), horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.Bottom) {
             Label(today.format(DateTimeFormatter.ofPattern("yyyy.MM.dd")) + " " + DAY_SHORT[today.dayOfWeek.value - 1], size = 24, color = p.dim, spacing = 6f)
-            Label((if (page == 0) "今週 · THIS WEEK" else "来週 · NEXT WEEK") + " · $first – $last", size = 22, color = p.faint, spacing = 6f)
+            Label((if (page == 0) "前半 · DAYS 1–7" else "後半 · DAYS 8–14") + " · $first – $last", size = 22, color = p.faint, spacing = 6f)
             Row(Modifier.padding(start = 8.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 for (i in 0..1) {
                     Box(Modifier.size(28.dp).pointerInput(i) { detectTapGestures(onTap = { onPage(i) }) }, contentAlignment = Alignment.Center) {
@@ -307,8 +314,20 @@ fun AgendaFull(
             }
             Label(hint, size = 20, color = p.faint, spacing = 5f)
         }
-        Row(Modifier.offset(y = 184.dp), horizontalArrangement = Arrangement.spacedBy(96.dp)) {
-            for (part in listOf(shown.take(4), shown.drop(4))) {
+        // Pages slide in the swipe direction, like the city carousel on the main screen.
+        AnimatedContent(
+            targetState = page,
+            modifier = Modifier.offset(y = 184.dp),
+            transitionSpec = {
+                val dir = if (targetState > initialState) 1 else -1
+                (slideInHorizontally(tween(420)) { w -> dir * w / 3 } + fadeIn(tween(320)))
+                    .togetherWith(slideOutHorizontally(tween(320)) { w -> -dir * w / 3 } + fadeOut(tween(220)))
+            },
+            label = "weekPage",
+        ) { shownPage ->
+            val pageDays = days.subList(shownPage * PAGE_DAYS, shownPage * PAGE_DAYS + PAGE_DAYS)
+            Row(horizontalArrangement = Arrangement.spacedBy(96.dp)) {
+            for (part in listOf(pageDays.take(4), pageDays.drop(4))) {
                 val cap = rowCapFor(part.map { byDay[it].orEmpty().size })
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(WEEK_DAY_GAP.dp)) {
                     for (d in part) {
@@ -326,7 +345,8 @@ fun AgendaFull(
                 }
             }
         }
-        Label("TAP A DAY · SWIPE FOR THE OTHER WEEK · TAP CLOCK TO RETURN", size = 20, color = p.faint, spacing = 6f, modifier = Modifier.align(Alignment.BottomStart).offset(y = (-56).dp))
+        }
+        Label("TAP A DAY · SWIPE FOR THE OTHER SEVEN DAYS · TAP CLOCK TO RETURN", size = 20, color = p.faint, spacing = 6f, modifier = Modifier.align(Alignment.BottomStart).offset(y = (-56).dp))
         Label("CONFIG · 設定", size = 20, color = p.faint, spacing = 6f,
             modifier = Modifier.align(Alignment.BottomEnd).offset(y = (-56).dp).pointerInput(Unit) { detectTapGestures(onTap = { onConfig() }) })
         Spacer(Modifier)
@@ -345,7 +365,7 @@ fun DayView(events: List<Event>, day: LocalDate, now: ZonedDateTime, p: Palette,
         now.toLocalDate().plusDays(1) -> "明日 · TOMORROW"
         else -> ""
     }
-    val perColumn = 9
+    val perColumn = GRID_HEIGHT / (25 + WEEK_ROW_GAP) // 19 px rows in the week view's rhythm
     Box(
         Modifier.fillMaxSize().padding(start = 96.dp, end = 96.dp)
             .swipeHorizontal(day) { dir -> onDay(day.plusDays(dir.toLong())) },
@@ -356,9 +376,9 @@ fun DayView(events: List<Event>, day: LocalDate, now: ZonedDateTime, p: Palette,
         }
         Row(Modifier.offset(y = 184.dp), horizontalArrangement = Arrangement.spacedBy(96.dp)) {
             for (part in listOf(rows.take(perColumn), rows.drop(perColumn).take(perColumn))) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (part.isEmpty() && rows.isEmpty()) Label("—", size = 26, color = p.faint, spacing = 2f)
-                    for (e in part) EventRow(e, p, false, 816, 27, 92, marker = false)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(WEEK_ROW_GAP.dp)) {
+                    if (part.isEmpty() && rows.isEmpty()) Label("—", size = 18, color = p.faint, spacing = 2f)
+                    for (e in part) EventRow(e, p, false, 816, WEEK_TITLE, 66, marker = false, gap = 16, calSize = 12)
                 }
             }
         }

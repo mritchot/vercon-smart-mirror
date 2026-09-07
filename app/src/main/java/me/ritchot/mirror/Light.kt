@@ -18,21 +18,26 @@ object Light {
         File("/sys/class/pwm/pwmchip5/pwm0"), // warm
     )
     private const val PERIOD = 40_000
-    /** Brightness when switched on, in percent; both strips share it. */
-    private const val LEVEL = 100
 
     /** On means an enabled channel with a duty below the period; the firmware clears enable when it switches off. */
     fun isOn(): Boolean = channels.any { read(it, "enable") == 1 && read(it, "duty_cycle") < PERIOD }
 
-    /** Returns the new state, or null when the nodes could not be written. */
-    fun set(on: Boolean): Boolean? {
-        val duty = if (on) PERIOD - LEVEL * (PERIOD / 100) else PERIOD
+    /**
+     * [level] is the brightness in percent; [warmth] splits it between the strips:
+     * 0 lights the white strip only, 100 the warm one only, 50 both at [level].
+     * Returns the new state, or null when the nodes could not be written.
+     */
+    fun set(on: Boolean, level: Int = 100, warmth: Int = 50): Boolean? {
+        val share = level.coerceIn(0, 100) / 100.0
+        val w = warmth.coerceIn(0, 100) / 100.0
+        val fractions = listOf(share * minOf(1.0, 2 * (1 - w)), share * minOf(1.0, 2 * w))
         return try {
-            for (channel in channels) {
+            for ((channel, fraction) in channels.zip(fractions)) {
+                val duty = if (on) (PERIOD * (1 - fraction)).toInt().coerceIn(0, PERIOD) else PERIOD
                 File(channel, "duty_cycle").writeText("$duty\n")
                 File(channel, "enable").writeText(if (on) "1\n" else "0\n")
             }
-            Log.i("Mirror", "light: ${if (on) "on" else "off"} (duty=$duty)")
+            Log.i("Mirror", "light: ${if (on) "on $level% warmth $warmth" else "off"}")
             on
         } catch (e: Exception) {
             Log.w("Mirror", "light write failed: ${e.javaClass.simpleName}: ${e.message}")
