@@ -44,6 +44,8 @@ object HotCorner {
     private const val HOLD_MS = 5_000L
     private const val STRIP_MS = 10_000L
     private const val CORNER_PX = 96
+    /** The strip matches the intercom app's own top banner: full width, this tall. */
+    private const val BANNER_PX = 92
     private var view: View? = null
     private var params: WindowManager.LayoutParams? = null
     private val handler = Handler(Looper.getMainLooper())
@@ -82,15 +84,23 @@ object HotCorner {
 
     private fun corner(app: Context, root: FrameLayout, wm: WindowManager): View {
         val target = FrameLayout(app)
-        target.layoutParams = FrameLayout.LayoutParams(CORNER_PX, CORNER_PX)
+        target.layoutParams = FrameLayout.LayoutParams(CORNER_PX, CORNER_PX).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL }
         val dot = View(app)
         dot.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0x66D9D2C0) }
         target.addView(dot, FrameLayout.LayoutParams(10, 10).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; setMargins(0, 18, 0, 0) })
         val open = Runnable { strip(app, root, wm) }
         target.setOnTouchListener { _, event ->
             when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> handler.postDelayed(open, HOLD_MS)
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> handler.removeCallbacks(open)
+                MotionEvent.ACTION_DOWN -> {
+                    // Grow the window to the bar's size now, so the strip is tappable the
+                    // instant it appears; a released hold shrinks it back.
+                    resize(root, wm, WindowManager.LayoutParams.MATCH_PARENT, BANNER_PX)
+                    handler.postDelayed(open, HOLD_MS)
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    handler.removeCallbacks(open)
+                    if (root.childCount == 1 && root.getChildAt(0) === target) resize(root, wm, CORNER_PX, CORNER_PX)
+                }
             }
             true
         }
@@ -101,7 +111,8 @@ object HotCorner {
         root.removeAllViews()
         val row = LinearLayout(app)
         row.orientation = LinearLayout.HORIZONTAL
-        row.setBackgroundColor(0xE6000000.toInt())
+        row.gravity = Gravity.CENTER
+        row.setBackgroundColor(0xFF080808.toInt())
         row.setPadding(24, 0, 24, 0)
         val font = ResourcesCompat.getFont(app, R.font.ibm_plex_mono_regular)
         fun button(text: String, action: () -> Unit) {
@@ -114,24 +125,36 @@ object HotCorner {
             t.setTextColor(Color.parseColor("#EFE9DA"))
             t.setPadding(28, 0, 28, 0)
             t.gravity = Gravity.CENTER
-            t.setOnClickListener { collapse(app, root, wm); action() }
-            row.addView(t, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, 96))
+            t.setOnClickListener { Log.i("Mirror", "hot corner: $text"); collapse(app, root, wm); action() }
+            row.addView(t, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, BANNER_PX))
         }
         button("HOME · 戻る") { Apps.home(app) }
         button("INTERCOM · インターホン") { Apps.intercom(app) }
         button("SETTINGS · 設定") { Apps.settings(app) }
-        root.addView(row)
-        // The window is sized to the measured row: a wrap-content window keeps the corner's size.
-        row.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
-        params?.let { it.width = row.measuredWidth; it.height = row.measuredHeight; wm.updateViewLayout(root, it) }
+        root.addView(row, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, BANNER_PX))
+        resize(root, wm, WindowManager.LayoutParams.MATCH_PARENT, BANNER_PX)
+        Log.i("Mirror", "hot corner: strip open")
         handler.postDelayed({ collapse(app, root, wm) }, STRIP_MS)
     }
 
     private fun collapse(app: Context, root: FrameLayout, wm: WindowManager) {
         handler.removeCallbacksAndMessages(null)
         if (view !== root) return
+        Log.i("Mirror", "hot corner: strip closed")
         root.removeAllViews()
         root.addView(corner(app, root, wm))
-        params?.let { it.width = CORNER_PX; it.height = CORNER_PX; wm.updateViewLayout(root, it) }
+        resize(root, wm, CORNER_PX, CORNER_PX)
+    }
+
+    private fun resize(root: FrameLayout, wm: WindowManager, width: Int, height: Int) {
+        val lp = params ?: return
+        if (lp.width == width && lp.height == height) return
+        lp.width = width
+        lp.height = height
+        try {
+            wm.updateViewLayout(root, lp)
+        } catch (e: Exception) {
+            Log.w("Mirror", "hot corner resize: ${e.message}")
+        }
     }
 }
