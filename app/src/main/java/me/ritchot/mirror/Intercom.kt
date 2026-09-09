@@ -27,7 +27,7 @@ object Intercom {
     private const val POLL_MS = 3_000L
     private const val QUIET_MS = 60_000L
     /** Android hides third-party overlays over Settings, so the hot corner cannot help there; a timer does. */
-    private const val SETTINGS_MAX_MS = 10 * 60_000L
+    private const val SETTINGS_MAX_MS = 5 * 60_000L
     private const val LOG_MS = 15_000L
     private val BUSY_USAGES = setOf(
         AudioAttributes.USAGE_NOTIFICATION_RINGTONE, AudioAttributes.USAGE_VOICE_COMMUNICATION,
@@ -88,7 +88,7 @@ object Intercom {
             if (foreground == SETTINGS) {
                 if (settingsSince == 0L) settingsSince = now
                 if (now - settingsSince >= SETTINGS_MAX_MS) {
-                    Log.i("Mirror", "settings in front for ten minutes")
+                    Log.i("Mirror", "settings in front for five minutes")
                     bringMirrorBack(context)
                     settingsSince = 0L
                     foreground = null

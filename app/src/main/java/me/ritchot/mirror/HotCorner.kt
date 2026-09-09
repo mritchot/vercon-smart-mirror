@@ -35,7 +35,7 @@ object Apps {
 }
 
 /**
- * A faint mark in the bottom-right corner that exists only while another app
+ * A faint mark at the middle of the top edge that exists only while another app
  * is in front of the mirror. Holding it for [HOLD_MS] opens a strip with
  * HOME, INTERCOM, and SETTINGS, the way off any screen the panel has no button
  * for. Needs the overlay app-op the intercom watcher already uses.
@@ -45,6 +45,7 @@ object HotCorner {
     private const val STRIP_MS = 10_000L
     private const val CORNER_PX = 96
     private var view: View? = null
+    private var params: WindowManager.LayoutParams? = null
     private val handler = Handler(Looper.getMainLooper())
 
     fun show(context: Context) {
@@ -53,15 +54,16 @@ object HotCorner {
         val wm = app.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val root = FrameLayout(app)
         root.addView(corner(app, root, wm))
-        val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
+        val lp = WindowManager.LayoutParams(
+            CORNER_PX, CORNER_PX,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT,
-        ).apply { gravity = Gravity.BOTTOM or Gravity.END }
+        ).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL }
         try {
-            wm.addView(root, params)
+            wm.addView(root, lp)
             view = root
+            params = lp
         } catch (e: Exception) {
             Log.w("Mirror", "hot corner: ${e.message}")
         }
@@ -75,6 +77,7 @@ object HotCorner {
         } catch (_: Exception) {
         }
         view = null
+        params = null
     }
 
     private fun corner(app: Context, root: FrameLayout, wm: WindowManager): View {
@@ -82,7 +85,7 @@ object HotCorner {
         target.layoutParams = FrameLayout.LayoutParams(CORNER_PX, CORNER_PX)
         val dot = View(app)
         dot.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0x66D9D2C0) }
-        target.addView(dot, FrameLayout.LayoutParams(10, 10).apply { gravity = Gravity.BOTTOM or Gravity.END; setMargins(0, 0, 18, 18) })
+        target.addView(dot, FrameLayout.LayoutParams(10, 10).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; setMargins(0, 18, 0, 0) })
         val open = Runnable { strip(app, root, wm) }
         target.setOnTouchListener { _, event ->
             when (event.actionMasked) {
@@ -115,9 +118,12 @@ object HotCorner {
             row.addView(t, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, 96))
         }
         button("HOME · 戻る") { Apps.home(app) }
-        button("INTERCOM") { Apps.intercom(app) }
+        button("INTERCOM · インターホン") { Apps.intercom(app) }
         button("SETTINGS · 設定") { Apps.settings(app) }
         root.addView(row)
+        // The window is sized to the measured row: a wrap-content window keeps the corner's size.
+        row.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+        params?.let { it.width = row.measuredWidth; it.height = row.measuredHeight; wm.updateViewLayout(root, it) }
         handler.postDelayed({ collapse(app, root, wm) }, STRIP_MS)
     }
 
@@ -126,5 +132,6 @@ object HotCorner {
         if (view !== root) return
         root.removeAllViews()
         root.addView(corner(app, root, wm))
+        params?.let { it.width = CORNER_PX; it.height = CORNER_PX; wm.updateViewLayout(root, it) }
     }
 }
