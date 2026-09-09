@@ -46,6 +46,7 @@ fun ConfigScreen(
     today: LocalDate,
     importResult: String?,
     soundResult: String?,
+    grants: String,
     p: Palette,
     onChange: (ConfigValues) -> Unit,
     onSoundTest: () -> Unit,
@@ -101,6 +102,7 @@ fun ConfigScreen(
                     minutesLabel(cfg.dimMinutes), { onChange(cfg.copy(dimMinutes = (cfg.dimMinutes - 5).coerceIn(0, 180))) }, { onChange(cfg.copy(dimMinutes = (cfg.dimMinutes + 5).coerceIn(0, 180))) })
                 StepperRow("SLEEP", p, null, {}, {},
                     minutesLabel(cfg.sleepMinutes), { onChange(cfg.copy(sleepMinutes = (cfg.sleepMinutes - 5).coerceIn(0, 240))) }, { onChange(cfg.copy(sleepMinutes = (cfg.sleepMinutes + 5).coerceIn(0, 240))) })
+                InfoRow("GRANTS", grants, p)
                 Section("SOUND · 音 · RING, CALL, AND MEDIA TOGETHER", p)
                 StepperRow("VOLUME", p, null, {}, {},
                     if (cfg.volume == 0) "MUTE" else "${cfg.volume * 10}%", { onChange(cfg.copy(volume = (cfg.volume - 1).coerceIn(0, 10))) }, { onChange(cfg.copy(volume = (cfg.volume + 1).coerceIn(0, 10))) })

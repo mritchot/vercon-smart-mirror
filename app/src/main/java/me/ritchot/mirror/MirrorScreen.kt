@@ -178,6 +178,9 @@ fun MirrorScreen() {
     }
     val scope = rememberCoroutineScope()
     var soundResult by remember { mutableStateOf<String?>(null) }
+    // The lobby app's call screen covers the mirror; the watcher wakes the display for
+    // it and brings the mirror back once the call is over.
+    LaunchedEffect(Unit) { Intercom.watch(context) }
     var manualMode by remember { mutableStateOf<Mode?>(null) }
     var manualUntil by remember { mutableStateOf<ZonedDateTime?>(null) }
     var importResult by remember { mutableStateOf<String?>(null) }
@@ -322,7 +325,7 @@ fun MirrorScreen() {
         AnimatedVisibility(visible = view == View.CONFIG, enter = fadeIn(tween(300)), exit = fadeOut(tween(200))) {
             Box(Modifier.fillMaxSize()) {
                 ConfigScreen(
-                    cfg, calendar.status, presence, phoneIp, now.toLocalDate(), importResult, soundResult, p,
+                    cfg, calendar.status, presence, phoneIp, now.toLocalDate(), importResult, soundResult, grantsLabel(context), p,
                     onChange = { c -> cfg = c; store.save(c) },
                     onSoundTest = { scope.launch { Sound.test(context) { soundResult = it } } },
                     onRefresh = { refreshKey++; importResult = "REFRESHING" },
@@ -526,4 +529,10 @@ private fun PanelBrightness(night: Boolean, screen: Screen) {
         }
         window.attributes = params
     }
+}
+
+/** The one-time shell grants the app depends on, as shown on the config panel; a reboot has dropped one before. */
+private fun grantsLabel(context: android.content.Context): String {
+    fun mark(ok: Boolean) = if (ok) "OK" else "MISSING"
+    return "SLEEP ADMIN " + mark(Sleeper.canLock(context)) + " · INTERCOM WATCH " + mark(Intercom.granted(context)) + " · MIC " + mark(Sound.micPermitted(context))
 }

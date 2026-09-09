@@ -19,6 +19,11 @@ class SleepAdmin : DeviceAdminReceiver()
  * wakes it through a one-second wake lock.
  */
 object Sleeper {
+    fun canLock(context: Context): Boolean {
+        val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
+        return dpm.isAdminActive(ComponentName(context, SleepAdmin::class.java))
+    }
+
     /** Returns true when the display was switched off. */
     fun sleep(context: Context): Boolean {
         val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager

@@ -29,6 +29,9 @@ object Sound {
     private const val RATE = 48_000
     private const val RECORD_RATE = 16_000
 
+    fun micPermitted(context: Context): Boolean =
+        context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
     /** [tenths] runs 0 to 10; each stream is set to that share of its own maximum. */
     fun applyVolume(context: Context, tenths: Int) {
         val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -63,7 +66,7 @@ object Sound {
     suspend fun test(context: Context, onStatus: (String) -> Unit) {
         onStatus("PLAYING · 再生中")
         withContext(Dispatchers.IO) { tone() }
-        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+        if (!micPermitted(context)) {
             onStatus("TONE PLAYED · MIC NOT PERMITTED")
             return
         }
