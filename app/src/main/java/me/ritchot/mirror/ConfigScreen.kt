@@ -50,6 +50,8 @@ fun ConfigScreen(
     p: Palette,
     onChange: (ConfigValues) -> Unit,
     onSoundTest: () -> Unit,
+    onIntercom: () -> Unit,
+    onSettings: () -> Unit,
     onRefresh: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -129,6 +131,8 @@ fun ConfigScreen(
         Row(Modifier.align(Alignment.BottomStart).offset(y = (-56).dp), horizontalArrangement = Arrangement.spacedBy(48.dp), verticalAlignment = Alignment.CenterVertically) {
             Action("REFRESH · 更新", p, onRefresh)
             if (importResult != null) Label(importResult, size = 20, color = p.faint, spacing = 4f)
+            Action("INTERCOM · インターホン", p, onIntercom)
+            Action("SETTINGS · 設定", p, onSettings)
         }
         Action("BACK · 戻る", p, onBack, Modifier.align(Alignment.BottomEnd).offset(y = (-56).dp))
     }

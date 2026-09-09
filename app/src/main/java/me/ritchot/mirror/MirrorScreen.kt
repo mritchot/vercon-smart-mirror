@@ -80,7 +80,7 @@ fun MirrorScreen() {
     var refreshKey by remember { mutableIntStateOf(0) }
     val networkVersion by rememberNetworkVersion()
     val weather by rememberWeather(networkVersion)
-    val calendar by rememberCalendar(store, refreshKey, networkVersion)
+    val calendar by rememberCalendar(context, store, refreshKey, networkVersion)
 
     val feedsVersion by FeedsBus.version.collectAsState()
     val phoneIp = remember(feedsVersion) { store.phoneIp() }
@@ -328,6 +328,8 @@ fun MirrorScreen() {
                     cfg, calendar.status, presence, phoneIp, now.toLocalDate(), importResult, soundResult, grantsLabel(context), p,
                     onChange = { c -> cfg = c; store.save(c) },
                     onSoundTest = { scope.launch { Sound.test(context) { soundResult = it } } },
+                    onIntercom = { Apps.intercom(context) },
+                    onSettings = { Apps.settings(context) },
                     onRefresh = { refreshKey++; importResult = "REFRESHING" },
                     onBack = { view = View.AGENDA },
                 )
@@ -533,6 +535,6 @@ private fun PanelBrightness(night: Boolean, screen: Screen) {
 
 /** The one-time shell grants the app depends on, as shown on the config panel; a reboot has dropped one before. */
 private fun grantsLabel(context: android.content.Context): String {
-    fun mark(ok: Boolean) = if (ok) "OK" else "MISSING"
-    return "SLEEP ADMIN " + mark(Sleeper.canLock(context)) + " · INTERCOM WATCH " + mark(Intercom.granted(context)) + " · MIC " + mark(Sound.micPermitted(context))
+    fun mark(ok: Boolean) = if (ok) "OK" else "NO"
+    return "SLEEP ADMIN " + mark(Sleeper.canLock(context)) + " · WATCHER " + mark(Intercom.granted(context)) + " · MIC " + mark(Sound.micPermitted(context))
 }

@@ -27,6 +27,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // The hot corner exists only while something else is in front of the mirror.
+    override fun onResume() {
+        super.onResume()
+        HotCorner.hide(this)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        HotCorner.show(this)
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) hideSystemBars()

@@ -16,14 +16,18 @@ import kotlinx.coroutines.delay
  * Keeps the intercom app from stranding the mirror. The lobby app draws its own
  * full-screen call activity over the launcher; when that screen is in front the
  * watcher wakes the display so the ring is visible, and once no ring or call has
- * been heard for [QUIET_MS] it brings the mirror back. Two one-time shell grants:
+ * been heard for [QUIET_MS] it brings the mirror back; Settings comes back after
+ * [SETTINGS_MAX_MS] regardless. Two one-time shell grants:
  *   appops set me.ritchot.mirror GET_USAGE_STATS allow      (what is in front)
  *   appops set me.ritchot.mirror SYSTEM_ALERT_WINDOW allow  (may start itself from the background)
  */
 object Intercom {
     const val PACKAGE = "com.example.intercom"
+    private const val SETTINGS = "com.android.settings"
     private const val POLL_MS = 3_000L
     private const val QUIET_MS = 60_000L
+    /** Android hides third-party overlays over Settings, so the hot corner cannot help there; a timer does. */
+    private const val SETTINGS_MAX_MS = 10 * 60_000L
     private const val LOG_MS = 15_000L
     private val BUSY_USAGES = setOf(
         AudioAttributes.USAGE_NOTIFICATION_RINGTONE, AudioAttributes.USAGE_VOICE_COMMUNICATION,
@@ -46,6 +50,7 @@ object Intercom {
         var foreground: String? = null
         var since = System.currentTimeMillis() - 60_000
         var quietSince = 0L
+        var settingsSince = 0L
         var woke = false
         var lastLog = 0L
         val event = UsageEvents.Event()
@@ -79,6 +84,17 @@ object Intercom {
             } else {
                 woke = false
                 quietSince = 0L
+            }
+            if (foreground == SETTINGS) {
+                if (settingsSince == 0L) settingsSince = now
+                if (now - settingsSince >= SETTINGS_MAX_MS) {
+                    Log.i("Mirror", "settings in front for ten minutes")
+                    bringMirrorBack(context)
+                    settingsSince = 0L
+                    foreground = null
+                }
+            } else {
+                settingsSince = 0L
             }
             delay(POLL_MS)
         }

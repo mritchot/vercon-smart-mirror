@@ -1,11 +1,14 @@
 package me.ritchot.mirror
 
+import android.content.Context
+import android.os.PowerManager
 import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -29,6 +32,7 @@ private const val CONNECT_TIMEOUT_MS = 3_000
 @Composable
 fun rememberPresence(ip: String?, awayMinutes: Int): State<PresenceState> {
     val state = remember { mutableStateOf(PresenceState(ip != null, true, null)) }
+    val pm = LocalContext.current.getSystemService(Context.POWER_SERVICE) as PowerManager
     LaunchedEffect(ip, awayMinutes) {
         if (ip == null) {
             state.value = PresenceState(false, true, null)
@@ -37,6 +41,13 @@ fun rememberPresence(ip: String?, awayMinutes: Int): State<PresenceState> {
         var lastSeenMs = System.currentTimeMillis()
         var lastSeen: ZonedDateTime? = null
         while (isActive) {
+            // No probing while the panel is dark: Doze blocks the network and every
+            // miss would read as an absence. The clock restarts when the display wakes.
+            if (!pm.isInteractive) {
+                delay(15_000)
+                lastSeenMs = System.currentTimeMillis()
+                continue
+            }
             val ok = withContext(Dispatchers.IO) { probe(ip) }
             val now = System.currentTimeMillis()
             Log.i("Mirror", "presence probe: " + if (ok) "answered" else "no answer")

@@ -42,7 +42,9 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.isActive
 import java.time.LocalDate
 import java.time.ZonedDateTime
@@ -103,12 +105,25 @@ private fun rowCapFor(counts: List<Int>): Int {
 
 /** Fetches every configured feed on a timer; [refreshKey] forces a run. */
 @Composable
-fun rememberCalendar(store: ConfigStore, refreshKey: Int, networkVersion: Int): State<CalendarState> {
+fun rememberCalendar(context: android.content.Context, store: ConfigStore, refreshKey: Int, networkVersion: Int): State<CalendarState> {
     val state = remember { mutableStateOf(CalendarState(emptyList(), emptyList(), null)) }
     val feedsVersion by FeedsBus.version.collectAsState()
     LaunchedEffect(refreshKey, feedsVersion, networkVersion) {
+        // A fresh process shows the last fetch from disk while the feeds load.
+        if (state.value.loadedAt == null && state.value.events.isEmpty()) {
+            val cached = withContext(Dispatchers.IO) { CalendarCache.load(context) }
+            if (cached != null && state.value.loadedAt == null) {
+                val status = Cal.entries.map { cal -> FeedStatus(cal, store.feedUrl(cal) != null, cached.savedAt, cached.events.count { it.cal == cal }, null) }
+                state.value = CalendarState(cached.events, status, null)
+                Log.i("Mirror", "calendar: ${cached.events.size} cached events shown, saved ${cached.savedAt.toLocalTime()}")
+            }
+        }
+        val pm = context.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager
         var failures = 0
         while (isActive) {
+            // A dark panel is dozing and has no network; fetching then only fails. The
+            // list in memory stays, and the first pass after the display wakes refreshes it.
+            while (!pm.isInteractive) delay(30_000)
             val now = ZonedDateTime.now()
             val from = now.toLocalDate().atStartOfDay(now.zone)
             val to = from.plusDays(WINDOW_DAYS)
@@ -135,11 +150,13 @@ fun rememberCalendar(store: ConfigStore, refreshKey: Int, networkVersion: Int): 
                     events.addAll(state.value.events.filter { it.cal == cal })
                 }
             }
-            state.value = CalendarState(events.sortedBy { it.start.toInstant() }, status, ZonedDateTime.now())
+            val sorted = events.sortedBy { it.start.toInstant() }
+            state.value = CalendarState(sorted, status, ZonedDateTime.now())
+            if (!anyFailed) withContext(Dispatchers.IO) { CalendarCache.save(context, sorted) }
             failures = if (anyFailed) failures + 1 else 0
             // A process can keep failing name resolution long after Wi-Fi returns;
             // a relaunch is the one cure seen to work, so take it after repeated failures.
-            if (failures >= RELAUNCH_AFTER_FAILURES && status.any { it.error == "UnknownHostException" }) {
+            if (failures >= RELAUNCH_AFTER_FAILURES && pm.isInteractive && status.any { it.error == "UnknownHostException" }) {
                 Log.w("Mirror", "feeds unresolved $failures times, relaunching")
                 CrashGuard.relaunch()
             }
