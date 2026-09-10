@@ -10,6 +10,8 @@ import java.time.ZonedDateTime
  * days use DayOfWeek values, Monday = 1; the holiday is an epoch day, 0 = off;
  * dim and sleep are minutes without a touch, 0 = never; volume is in tenths;
  * lamp level and warmth are percentages (warmth 0 = white strip only, 100 = warm only).
+ * Panel levels are percentages of full brightness; the timers under BACK TO THE
+ * MIRROR and the city return read 0 as off; hidden cities are names from [CITIES].
  */
 data class ConfigValues(
     val hideFromDay: Int = DayOfWeek.FRIDAY.value,
@@ -26,6 +28,18 @@ data class ConfigValues(
     val micMuted: Boolean = false,
     val lampLevel: Int = 50,
     val lampWarmth: Int = 50,
+    val lampTap: Boolean = true,
+    val presenceOn: Boolean = true,
+    val guestLock: Boolean = true,
+    val secondsOn: Boolean = true,
+    val hiddenCities: Set<String> = emptySet(),
+    val cityReturnSec: Int = 90,
+    val nightLevel: Int = 35,
+    val dimDay: Int = 15,
+    val dimNight: Int = 8,
+    val intercomQuietSec: Int = 60,
+    val settingsReturnMin: Int = 2,
+    val hotSpotHoldSec: Int = 5,
 )
 
 class ConfigStore(context: Context) {
@@ -46,6 +60,18 @@ class ConfigStore(context: Context) {
         micMuted = prefs.getBoolean("mic_muted", false),
         lampLevel = prefs.getInt("lamp_level", 50),
         lampWarmth = prefs.getInt("lamp_warmth", 50),
+        lampTap = prefs.getBoolean("lamp_tap", true),
+        presenceOn = prefs.getBoolean("presence_on", true),
+        guestLock = prefs.getBoolean("guest_lock", true),
+        secondsOn = prefs.getBoolean("seconds", true),
+        hiddenCities = prefs.getStringSet("hidden_cities", null)?.toSet() ?: emptySet(),
+        cityReturnSec = prefs.getInt("city_return", 90),
+        nightLevel = prefs.getInt("night_level", 35),
+        dimDay = prefs.getInt("dim_day", 15),
+        dimNight = prefs.getInt("dim_night", 8),
+        intercomQuietSec = prefs.getInt("intercom_quiet", 60),
+        settingsReturnMin = prefs.getInt("settings_return", 2),
+        hotSpotHoldSec = prefs.getInt("hot_spot_hold", 5),
     )
 
     fun save(c: ConfigValues) {
@@ -58,6 +84,12 @@ class ConfigStore(context: Context) {
             .putInt("dim_minutes", c.dimMinutes).putInt("sleep_minutes", c.sleepMinutes)
             .putInt("volume", c.volume).putBoolean("mic_muted", c.micMuted)
             .putInt("lamp_level", c.lampLevel).putInt("lamp_warmth", c.lampWarmth)
+            .putBoolean("lamp_tap", c.lampTap).putBoolean("presence_on", c.presenceOn)
+            .putBoolean("guest_lock", c.guestLock).putBoolean("seconds", c.secondsOn)
+            .putStringSet("hidden_cities", HashSet(c.hiddenCities)).putInt("city_return", c.cityReturnSec)
+            .putInt("night_level", c.nightLevel).putInt("dim_day", c.dimDay).putInt("dim_night", c.dimNight)
+            .putInt("intercom_quiet", c.intercomQuietSec).putInt("settings_return", c.settingsReturnMin)
+            .putInt("hot_spot_hold", c.hotSpotHoldSec)
             .apply()
     }
 

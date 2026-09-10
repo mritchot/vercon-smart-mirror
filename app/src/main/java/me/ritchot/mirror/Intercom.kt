@@ -16,8 +16,9 @@ import kotlinx.coroutines.delay
  * Keeps the intercom app from stranding the mirror. The lobby app draws its own
  * full-screen call activity over the launcher; when that screen is in front the
  * watcher wakes the display so the ring is visible, and once no ring or call has
- * been heard for [QUIET_MS] it brings the mirror back; Settings comes back after
- * [SETTINGS_MAX_MS] regardless. Two one-time shell grants:
+ * been heard for the config panel's INTERCOM seconds it brings the mirror back;
+ * Settings comes back after its SETTINGS minutes regardless. Either at zero
+ * means never. Two one-time shell grants:
  *   appops set me.ritchot.mirror GET_USAGE_STATS allow      (what is in front)
  *   appops set me.ritchot.mirror SYSTEM_ALERT_WINDOW allow  (may start itself from the background)
  */
@@ -25,9 +26,6 @@ object Intercom {
     const val PACKAGE = "com.example.intercom"
     private const val SETTINGS = "com.android.settings"
     private const val POLL_MS = 3_000L
-    private const val QUIET_MS = 60_000L
-    /** Android hides third-party overlays over Settings, so the hot corner cannot help there; a timer does. */
-    private const val SETTINGS_MAX_MS = 2 * 60_000L
     private const val LOG_MS = 15_000L
     private val BUSY_USAGES = setOf(
         AudioAttributes.USAGE_NOTIFICATION_RINGTONE, AudioAttributes.USAGE_VOICE_COMMUNICATION,
@@ -39,7 +37,8 @@ object Intercom {
         return ops.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName) == AppOpsManager.MODE_ALLOWED
     }
 
-    suspend fun watch(context: Context) {
+    /** [config] is read on every poll, so a change on the panel applies at once. */
+    suspend fun watch(context: Context, config: () -> ConfigValues) {
         if (!granted(context)) {
             Log.w("Mirror", "intercom watcher: usage access not granted, watcher off")
             return
@@ -56,6 +55,9 @@ object Intercom {
         val event = UsageEvents.Event()
         while (true) {
             val now = System.currentTimeMillis()
+            val quietMs = config().intercomQuietSec * 1000L
+            // Android hides third-party overlays over Settings, so the hot corner cannot help there; a timer does.
+            val settingsMs = config().settingsReturnMin * 60_000L
             val events = usage.queryEvents(since - 1_000, now)
             while (events.hasNextEvent()) {
                 events.getNextEvent(event)
@@ -76,7 +78,7 @@ object Intercom {
                     Log.i("Mirror", "intercom in front: mode=$mode recording=$recording playing=$playing busy=$busy quiet=${if (quietSince == 0L) 0 else (now - quietSince) / 1000}s")
                     lastLog = now
                 }
-                if (quietSince != 0L && now - quietSince >= QUIET_MS) {
+                if (quietMs > 0L && quietSince != 0L && now - quietSince >= quietMs) {
                     bringMirrorBack(context)
                     quietSince = 0L
                     foreground = null
@@ -87,8 +89,8 @@ object Intercom {
             }
             if (foreground == SETTINGS) {
                 if (settingsSince == 0L) settingsSince = now
-                if (now - settingsSince >= SETTINGS_MAX_MS) {
-                    Log.i("Mirror", "settings in front for two minutes")
+                if (settingsMs > 0L && now - settingsSince >= settingsMs) {
+                    Log.i("Mirror", "settings in front for ${settingsMs / 60_000} min")
                     bringMirrorBack(context)
                     settingsSince = 0L
                     foreground = null

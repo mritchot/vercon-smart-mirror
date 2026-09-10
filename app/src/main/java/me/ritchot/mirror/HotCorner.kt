@@ -36,12 +36,12 @@ object Apps {
 
 /**
  * A faint mark at the middle of the top edge that exists only while another app
- * is in front of the mirror. Holding it for [HOLD_MS] opens a strip with
- * HOME, INTERCOM, and SETTINGS, the way off any screen the panel has no button
- * for. Needs the overlay app-op the intercom watcher already uses.
+ * is in front of the mirror. Holding it for the config panel's TOP EDGE seconds
+ * opens a strip with HOME, INTERCOM, and SETTINGS, the way off any screen the
+ * panel has no button for. Needs the overlay app-op the intercom watcher already uses.
  */
 object HotCorner {
-    private const val HOLD_MS = 5_000L
+    private var holdMs = 5_000L
     private const val STRIP_MS = 10_000L
     private const val CORNER_PX = 96
     /** The strip matches the intercom app's own top banner: full width, this tall. */
@@ -50,9 +50,11 @@ object HotCorner {
     private var params: WindowManager.LayoutParams? = null
     private val handler = Handler(Looper.getMainLooper())
 
-    fun show(context: Context) {
+    /** [holdSec] at zero keeps the spot off the glass. */
+    fun show(context: Context, holdSec: Int) {
         val app = context.applicationContext
-        if (view != null || !Settings.canDrawOverlays(app)) return
+        if (view != null || holdSec <= 0 || !Settings.canDrawOverlays(app)) return
+        holdMs = holdSec * 1000L
         val wm = app.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val root = FrameLayout(app)
         root.addView(corner(app, root, wm))
@@ -95,7 +97,7 @@ object HotCorner {
                     // Grow the window to the bar's size now, so the strip is tappable the
                     // instant it appears; a released hold shrinks it back.
                     resize(root, wm, WindowManager.LayoutParams.MATCH_PARENT, BANNER_PX)
-                    handler.postDelayed(open, HOLD_MS)
+                    handler.postDelayed(open, holdMs)
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     handler.removeCallbacks(open)

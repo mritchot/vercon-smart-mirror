@@ -10,7 +10,7 @@ import java.io.File
  * be 1 or the output stays dark whatever the duty. The stock launcher
  * reaches the same channels through two custom system settings, which a
  * third-party app is not allowed to write; the app writes the sysfs nodes directly.
- * A double-tap on the empty right side of the glass toggles the lamp.
+ * A triple-tap on the empty right side of the glass toggles the lamp.
  */
 object Light {
     private val channels = listOf(

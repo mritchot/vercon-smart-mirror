@@ -67,17 +67,16 @@ object Sound {
         onStatus("PLAYING · 再生中")
         withContext(Dispatchers.IO) { tone() }
         if (!micPermitted(context)) {
-            onStatus("TONE PLAYED · MIC NOT PERMITTED")
+            onStatus("NO MIC GRANT")
             return
         }
-        val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        val label = if (am.isMicrophoneMute) "MIC OFF" else "MIC"
+        // The panel's MIC row already shows whether the microphone is off.
         val parts = ArrayList<String>()
         for ((name, source) in SOURCES) {
-            onStatus("LISTENING · $name · 録音中")
+            onStatus("LISTENING · $name")
             val peak = withContext(Dispatchers.IO) { listen(source) }
-            parts.add(if (peak < 0) "$name FAILED" else "$name ${peak * 100 / Short.MAX_VALUE}%")
-            onStatus("$label · " + parts.joinToString(" · "))
+            parts.add(if (peak < 0) "$name FAIL" else "$name ${peak * 100 / Short.MAX_VALUE}%")
+            onStatus(parts.joinToString(" · "))
         }
     }
 

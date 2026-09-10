@@ -84,7 +84,7 @@ fun MirrorScreen() {
 
     val feedsVersion by FeedsBus.version.collectAsState()
     val phoneIp = remember(feedsVersion) { store.phoneIp() }
-    val presence by rememberPresence(phoneIp, cfg.awayMinutes)
+    val presence by rememberPresence(if (cfg.presenceOn) phoneIp else null, cfg.awayMinutes)
 
     var view by remember { mutableStateOf(View.MAIN) }
     var manualIdle by remember { mutableStateOf(false) }
@@ -151,19 +151,21 @@ fun MirrorScreen() {
     val currentCorner by rememberUpdatedState(cornerTap)
 
     var lightOn by remember { mutableStateOf(Light.isOn()) }
-    val toggleLight: () -> Unit = {
-        Light.set(!lightOn, cfg.lampLevel, cfg.lampWarmth)?.let { lightOn = it }
+    val setLight: (Boolean) -> Unit = { on ->
+        Light.set(on, cfg.lampLevel, cfg.lampWarmth)?.let { lightOn = it }
     }
     LaunchedEffect(cfg.lampLevel, cfg.lampWarmth) { if (lightOn) Light.set(true, cfg.lampLevel, cfg.lampWarmth) }
-    // Three quick taps on the empty right side toggle the lamp.
+    // Three quick taps on the empty right side toggle the lamp, unless the gesture is off.
     val tapTimes = remember { ArrayDeque<Long>() }
     val rightTap: () -> Unit = {
-        val t = System.currentTimeMillis()
-        tapTimes.addLast(t)
-        while (tapTimes.size > 3) tapTimes.removeFirst()
-        if (tapTimes.size == 3 && t - tapTimes.first() < TRIPLE_TAP_MS) {
-            tapTimes.clear()
-            toggleLight()
+        if (cfg.lampTap) {
+            val t = System.currentTimeMillis()
+            tapTimes.addLast(t)
+            while (tapTimes.size > 3) tapTimes.removeFirst()
+            if (tapTimes.size == 3 && t - tapTimes.first() < TRIPLE_TAP_MS) {
+                tapTimes.clear()
+                setLight(!lightOn)
+            }
         }
     }
     val currentRightTap by rememberUpdatedState(rightTap)
@@ -180,7 +182,7 @@ fun MirrorScreen() {
     var soundResult by remember { mutableStateOf<String?>(null) }
     // The lobby app's call screen covers the mirror; the watcher wakes the display for
     // it and brings the mirror back once the call is over.
-    LaunchedEffect(Unit) { Intercom.watch(context) }
+    LaunchedEffect(Unit) { Intercom.watch(context) { cfg } }
     var manualMode by remember { mutableStateOf<Mode?>(null) }
     var manualUntil by remember { mutableStateOf<ZonedDateTime?>(null) }
     var importResult by remember { mutableStateOf<String?>(null) }
@@ -189,15 +191,17 @@ fun MirrorScreen() {
     var dayFrom by remember { mutableStateOf(View.AGENDA) }
     var cityIndex by remember { mutableIntStateOf(0) }
     var slideDir by remember { mutableIntStateOf(1) }
+    // Home is always in the swipe; the config panel can drop the other cities.
+    val cities = remember(cfg.hiddenCities) { CITIES.filter { it === CITIES[0] || it.name !in cfg.hiddenCities } }
     // A visited city falls back to home after a while, and idle always shows home.
-    LaunchedEffect(cityIndex) {
-        if (cityIndex != 0) {
-            delay(90_000L)
+    LaunchedEffect(cityIndex, cfg.cityReturnSec) {
+        if (cityIndex != 0 && cfg.cityReturnSec > 0) {
+            delay(cfg.cityReturnSec * 1000L)
             slideDir = -1
             cityIndex = 0
         }
     }
-    LaunchedEffect(idle) { if (idle) { slideDir = -1; cityIndex = 0 } }
+    LaunchedEffect(idle, cities) { if (idle || cityIndex >= cities.size) { slideDir = -1; cityIndex = 0 } }
     // City blocks slide in the swipe direction; the seconds tick underneath without re-animating.
     val citySlide: AnimatedContentTransitionScope<Int>.() -> ContentTransform = {
         (slideInHorizontally(tween(420)) { w -> slideDir * w / 3 } + fadeIn(tween(320)))
@@ -210,11 +214,15 @@ fun MirrorScreen() {
     val manualActive = manualMode != null && manualUntil?.isAfter(now) == true
     val mode = if (manualActive) manualMode!! else if (workHidden(now, cfg)) Mode.PERSONAL else Mode.ALL
     val events = calendar.events.inMode(mode)
-    // Into idle: always. Out of idle: only while the phone answers on the Wi-Fi.
-    // Reads state at call time: pointer handlers capture this lambda once.
+    // Into idle: always, while the guest lock is on. Out of idle: only while the
+    // phone answers on the Wi-Fi. Reads state at call time: pointer handlers
+    // capture this lambda once.
     val toggleIdle: () -> Unit = {
         val autoNow = presence.configured && !presence.present
-        if (!manualIdle && !autoNow) {
+        if (!cfg.guestLock) {
+            // No long-press lock; a long press while away still explains the empty glass.
+            if (autoNow) flash = "USER NOT DETECTED · ユーザー未検出"
+        } else if (!manualIdle && !autoNow) {
             manualIdle = true
             view = View.MAIN
         } else if (autoNow && !manualIdle) {
@@ -229,7 +237,7 @@ fun MirrorScreen() {
         }
     }
 
-    PanelBrightness(night, screen)
+    PanelBrightness(night, screen, cfg)
 
     val currentIdle by rememberUpdatedState(idle)
     Box(
@@ -253,12 +261,12 @@ fun MirrorScreen() {
     ) {
         MainBlocks(visible = view == View.MAIN, modifier = if (idle) Modifier else Modifier.swipeHorizontal(cityIndex) { dir ->
             slideDir = dir
-            cityIndex = (cityIndex + dir + CITIES.size) % CITIES.size
+            cityIndex = (cityIndex + dir + cities.size) % cities.size
         }) {
             Rule(p, top = 300)
             Rule(p, top = 472)
             AnimatedContent(targetState = cityIndex, transitionSpec = citySlide, label = "cityBlocks") { idx ->
-                val c = CITIES[idx]
+                val c = cities.getOrElse(idx) { cities[0] }
                 val t = now.withZoneSameInstant(c.zone)
                 Box(Modifier.fillMaxSize()) {
                     Row(Modifier.offset(96.dp, 216.dp).width(COLUMN.dp)) {
@@ -325,8 +333,9 @@ fun MirrorScreen() {
         AnimatedVisibility(visible = view == View.CONFIG, enter = fadeIn(tween(300)), exit = fadeOut(tween(200))) {
             Box(Modifier.fillMaxSize()) {
                 ConfigScreen(
-                    cfg, calendar.status, presence, phoneIp, now.toLocalDate(), importResult, soundResult, grantsLabel(context), p,
+                    cfg, calendar.status, presence, phoneIp, now.toLocalDate(), importResult, soundResult, grantsLabel(context), lightOn, p,
                     onChange = { c -> cfg = c; store.save(c) },
+                    onLamp = setLight,
                     onSoundTest = { scope.launch { Sound.test(context) { soundResult = it } } },
                     onIntercom = { Apps.intercom(context) },
                     onSettings = { Apps.settings(context) },
@@ -359,11 +368,11 @@ fun MirrorScreen() {
                 ),
         ) {
             AnimatedContent(targetState = cityIndex, transitionSpec = citySlide, label = "cityClock") { idx ->
-                val t = now.withZoneSameInstant(CITIES[idx].zone)
+                val t = now.withZoneSameInstant(cities.getOrElse(idx) { cities[0] }.zone)
                 Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                     // Seconds share the date's size and the dim tone, sitting on the main figures' baseline.
                     Label(t.format(HHMM), size = 176, weight = FontWeight.Light, color = p.hi, spacing = -4f, modifier = Modifier.alignByBaseline())
-                    Label(t.format(SS), size = 44, weight = FontWeight.Light, color = p.dim, spacing = 2f, modifier = Modifier.alignByBaseline())
+                    if (cfg.secondsOn) Label(t.format(SS), size = 44, weight = FontWeight.Light, color = p.dim, spacing = 2f, modifier = Modifier.alignByBaseline())
                 }
             }
         }
@@ -515,19 +524,20 @@ private fun cornerOf(x: Float, y: Float, w: Int, h: Int): Corner? {
 
 /**
  * Backlight through the window: the HOME window is always in front, so no
- * settings permission is needed. Night lowers it; dim lowers it further;
- * sleep drops it to the panel's minimum under a black shroud.
+ * settings permission is needed. Awake by day follows the system; the night
+ * and dimmed levels come from the config panel; sleep drops it to the panel's
+ * minimum under a black shroud.
  */
 @Composable
-private fun PanelBrightness(night: Boolean, screen: Screen) {
+private fun PanelBrightness(night: Boolean, screen: Screen, cfg: ConfigValues) {
     val activity = LocalContext.current as? Activity
-    LaunchedEffect(night, screen, activity) {
+    LaunchedEffect(night, screen, activity, cfg.nightLevel, cfg.dimDay, cfg.dimNight) {
         val window = activity?.window ?: return@LaunchedEffect
         val params = window.attributes
         params.screenBrightness = when (screen) {
             Screen.SLEEP -> WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_OFF
-            Screen.DIM -> if (night) 0.08f else 0.15f
-            Screen.AWAKE -> if (night) 0.35f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+            Screen.DIM -> (if (night) cfg.dimNight else cfg.dimDay) / 100f
+            Screen.AWAKE -> if (night) cfg.nightLevel / 100f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
         }
         window.attributes = params
     }
@@ -536,5 +546,5 @@ private fun PanelBrightness(night: Boolean, screen: Screen) {
 /** The one-time shell grants the app depends on, as shown on the config panel; a reboot has dropped one before. */
 private fun grantsLabel(context: android.content.Context): String {
     fun mark(ok: Boolean) = if (ok) "OK" else "NO"
-    return "SLEEP ADMIN " + mark(Sleeper.canLock(context)) + " · WATCHER " + mark(Intercom.granted(context)) + " · MIC " + mark(Sound.micPermitted(context))
+    return "SLEEP " + mark(Sleeper.canLock(context)) + " · WATCHER " + mark(Intercom.granted(context)) + " · MIC " + mark(Sound.micPermitted(context))
 }

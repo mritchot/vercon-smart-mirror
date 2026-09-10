@@ -35,7 +35,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
-        HotCorner.show(this)
+        HotCorner.show(this, ConfigStore(this).load().hotSpotHoldSec)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
