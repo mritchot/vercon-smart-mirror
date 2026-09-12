@@ -115,7 +115,7 @@ fun ConfigScreen(
                 Note("FEEDS AND PRESENCE ARE SET OVER ADB · SET_FEEDS", p)
                 Section("SYSTEM · システム", p)
                 InfoRow("GRANTS", grants, p)
-                Note("A LONG PRESS HIDES THE CALENDAR · CORNERS UNLOCK", p)
+                Note("A 1.5 S HOLD HIDES THE CALENDAR · CORNERS UNLOCK", p)
                 Note("13 QUICK TAPS ON THE CLOCK OPEN ANDROID SETTINGS", p)
             }
             // The panel itself: colour, power, brightness, sound.

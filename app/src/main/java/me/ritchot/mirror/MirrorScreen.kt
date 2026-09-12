@@ -48,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.layout.layout
@@ -61,6 +62,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 
@@ -120,10 +122,17 @@ fun MirrorScreen() {
             }
         }
     }
+    // A resume also stamps a grace period: the touch that was meant for an app
+    // that has just left the front, the intercom's call screen above all, must
+    // not read as a hold on the glass beneath.
+    var resumedAt by remember { mutableLongStateOf(0L) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) lastTouch = System.currentTimeMillis()
+            if (event == Lifecycle.Event.ON_RESUME) {
+                lastTouch = System.currentTimeMillis()
+                resumedAt = lastTouch
+            }
         }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
@@ -214,12 +223,14 @@ fun MirrorScreen() {
     val manualActive = manualMode != null && manualUntil?.isAfter(now) == true
     val mode = if (manualActive) manualMode!! else if (workHidden(now, cfg)) Mode.PERSONAL else Mode.ALL
     val events = calendar.events.inMode(mode)
-    // Into idle: always, while the guest lock is on. Out of idle: only while the
-    // phone answers on the Wi-Fi. Reads state at call time: pointer handlers
-    // capture this lambda once.
+    // Into idle: a hold anywhere, while the guest lock is on and the mirror has
+    // been in front for a moment. Out of idle: only while the phone answers on
+    // the Wi-Fi. Reads state at call time: pointer handlers capture this lambda once.
     val toggleIdle: () -> Unit = {
         val autoNow = presence.configured && !presence.present
-        if (!cfg.guestLock) {
+        if (System.currentTimeMillis() - resumedAt < RESUME_GRACE_MS) {
+            // Just back in front: the hold was meant for whatever was here before.
+        } else if (!cfg.guestLock) {
             // No long-press lock; a long press while away still explains the empty glass.
             if (autoNow) flash = "USER NOT DETECTED · ユーザー未検出"
         } else if (!manualIdle && !autoNow) {
@@ -249,9 +260,9 @@ fun MirrorScreen() {
                     lastTouch = System.currentTimeMillis()
                 }
             }
+            .hold(GUEST_HOLD_MS) { currentToggle() }
             .pointerInput(Unit) {
                 detectTapGestures(
-                    onLongPress = { currentToggle() },
                     onTap = { pos ->
                         if (pos.x > size.width / 2) currentRightTap()
                         if (currentIdle) cornerOf(pos.x, pos.y, size.width, size.height)?.let { currentCorner(it) }
@@ -299,7 +310,7 @@ fun MirrorScreen() {
         }
 
         MainBlocks(visible = view == View.MAIN && !idle) {
-            AgendaShort(events, now, p, Modifier.offset(96.dp, 508.dp), onTap = { agendaPage = 0; view = View.AGENDA }, onLongPress = { currentToggle() },
+            AgendaShort(events, now, p, Modifier.offset(96.dp, 508.dp), onTap = { agendaPage = 0; view = View.AGENDA },
                 onDay = { d -> dayShown = d; dayFrom = View.MAIN; view = View.DAY })
             VerticalGreeting(greeting, night, p, Modifier.offset(800.dp, 72.dp))
         }
@@ -364,7 +375,6 @@ fun MirrorScreen() {
                         }
                     },
                     countMaintenance = view == View.MAIN && !idle,
-                    onLongPress = { currentToggle() },
                 ),
         ) {
             AnimatedContent(targetState = cityIndex, transitionSpec = citySlide, label = "cityClock") { idx ->
@@ -470,13 +480,12 @@ private fun Modifier.rotatedClockwise(): Modifier = layout { measurable, constra
  * options if wireless debugging drops after a reboot. Thirteen keeps guests out.
  */
 @Composable
-private fun Modifier.clockTaps(onTap: () -> Unit, countMaintenance: Boolean, onLongPress: () -> Unit): Modifier {
+private fun Modifier.clockTaps(onTap: () -> Unit, countMaintenance: Boolean): Modifier {
     val context = LocalContext.current
     var taps by remember { mutableIntStateOf(0) }
     var lastTap by remember { mutableLongStateOf(0L) }
     return pointerInput(countMaintenance) {
         detectTapGestures(
-            onLongPress = { onLongPress() },
             onTap = {
                 onTap()
                 if (!countMaintenance) return@detectTapGestures
@@ -507,6 +516,37 @@ private val PATTERN = listOf(Corner.TL, Corner.TR, Corner.BR, Corner.BL, Corner.
 private const val PATTERN_GAP_MS = 6_000L
 private const val CORNER_PX = 420f
 private const val TRIPLE_TAP_MS = 900L
+/** The guest lock wants a deliberate rest of the finger, well past the system's 400 ms long press. */
+private const val GUEST_HOLD_MS = 1_500L
+private const val RESUME_GRACE_MS = 2_000L
+private const val HOLD_SLOP_PX = 40f
+
+/**
+ * Fires once a finger has rested [holdMs] on the glass without lifting or
+ * drifting. It watches in the initial pass, so it sees the touches the agenda
+ * column and the clock consume, and it swallows the rest of the gesture so the
+ * release is not read as a tap by anything beneath.
+ */
+private fun Modifier.hold(holdMs: Long, onHold: () -> Unit): Modifier = pointerInput(holdMs) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        val lifted = withTimeoutOrNull(holdMs) {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val change = event.changes.firstOrNull { it.id == down.id } ?: return@withTimeoutOrNull
+                if (!change.pressed) return@withTimeoutOrNull
+                if ((change.position - down.position).getDistance() > HOLD_SLOP_PX) return@withTimeoutOrNull
+            }
+        }
+        if (lifted != null) return@awaitEachGesture
+        onHold()
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            event.changes.forEach { it.consume() }
+            if (event.changes.none { it.pressed }) break
+        }
+    }
+}
 
 private fun cornerOf(x: Float, y: Float, w: Int, h: Int): Corner? {
     val left = x < CORNER_PX

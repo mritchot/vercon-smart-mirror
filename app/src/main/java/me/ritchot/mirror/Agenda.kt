@@ -230,7 +230,7 @@ private fun SectionLabel(text: String, p: Palette, topGap: Int = 0, size: Int = 
 
 /** Today's remaining events and tomorrow's, inside a fixed row budget. */
 @Composable
-fun AgendaShort(events: List<Event>, now: ZonedDateTime, p: Palette, modifier: Modifier, onTap: () -> Unit, onLongPress: () -> Unit, onDay: (LocalDate) -> Unit) {
+fun AgendaShort(events: List<Event>, now: ZonedDateTime, p: Palette, modifier: Modifier, onTap: () -> Unit, onDay: (LocalDate) -> Unit) {
     val today = now.toLocalDate()
     val tomorrowStart = today.plusDays(1).atStartOfDay(now.zone)
     val dayAfterStart = tomorrowStart.plusDays(1)
@@ -242,7 +242,7 @@ fun AgendaShort(events: List<Event>, now: ZonedDateTime, p: Palette, modifier: M
     val more = total - showToday.size - showTomorrow.size
     val next = todayRows.firstOrNull()
 
-    Column(modifier.width(COLUMN.dp).pointerInput(Unit) { detectTapGestures(onTap = { onTap() }, onLongPress = { onLongPress() }) },
+    Column(modifier.width(COLUMN.dp).pointerInput(Unit) { detectTapGestures(onTap = { onTap() }) },
         verticalArrangement = Arrangement.spacedBy(MAIN_ROW_GAP.dp)) {
         SectionLabel("今日 · TODAY", p, size = MAIN_LABEL)
         if (showToday.isEmpty()) Label("—", size = 18, color = p.faint, spacing = 2f, modifier = Modifier.padding(start = 24.dp))
