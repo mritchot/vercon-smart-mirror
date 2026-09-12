@@ -1,54 +1,100 @@
 package me.ritchot.mirror
 
-import android.app.admin.DeviceAdminReceiver
-import android.app.admin.DevicePolicyManager
-import android.content.ComponentName
+import android.app.Activity
 import android.content.Context
 import android.os.PowerManager
+import android.provider.Settings
 import android.util.Log
-
-/** Empty device-admin receiver; the force-lock policy is all the app asks for. */
-class SleepAdmin : DeviceAdminReceiver()
+import android.view.WindowManager
 
 /**
- * Turns the panel off for real once the app holds the device-admin force-lock
- * policy, granted once from the shell and reversible with remove-active-admin:
- *   dpm set-active-admin me.ritchot.mirror/.SleepAdmin
- * Without the grant the caller falls back to a black shroud. The touch panel is
- * a USB device, so a tap on the glass wakes the display; the phone coming home
- * wakes it through a one-second wake lock.
+ * Turns the panel off and on. Awake, the window holds the display on. To sleep,
+ * the app drops that hold and sets the system's screen-off timeout to a few
+ * seconds, and Android switches the display off by itself; on wake it restores
+ * the hold and the timeout it found. Writing the timeout is the "modify system
+ * settings" app-op, granted once from the shell and kept across reboots:
+ *   appops set me.ritchot.mirror WRITE_SETTINGS allow
+ * Without it the caller falls back to a black shroud. The touch panel is a USB
+ * device, so a tap on the glass wakes the display; the phone's return and a
+ * lobby ring wake it through a one-second wake lock.
  */
 object Sleeper {
-    fun canLock(context: Context): Boolean {
-        val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
-        return dpm.isAdminActive(ComponentName(context, SleepAdmin::class.java))
-    }
+    private const val ASLEEP_TIMEOUT_MS = 10_000 // the power service clamps shorter values to about this
+    private const val DEFAULT_AWAKE_TIMEOUT_MS = 30 * 60_000
+    private const val PREF_AWAKE = "screen_off_timeout_awake"
 
-    /** Returns true when the display was switched off. */
+    fun canSleep(context: Context): Boolean = Settings.System.canWrite(context)
+
+    /** Returns true when the display will switch itself off within seconds. */
     fun sleep(context: Context): Boolean {
-        val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
-        if (!dpm.isAdminActive(ComponentName(context, SleepAdmin::class.java))) {
-            Log.i("Mirror", "sleep: not a device admin, using the shroud")
+        if (!canSleep(context)) {
+            Log.i("Mirror", "sleep: no settings grant, using the shroud")
             return false
         }
+        awakeTimeout(context)
+        keepScreenOn(context, false)
         return try {
-            dpm.lockNow()
-            Log.i("Mirror", "sleep: display off")
+            Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_OFF_TIMEOUT, ASLEEP_TIMEOUT_MS)
+            Log.i("Mirror", "sleep: display off in ${ASLEEP_TIMEOUT_MS / 1000} s")
             true
         } catch (e: SecurityException) {
-            Log.w("Mirror", "sleep: lockNow refused: ${e.message}")
+            Log.w("Mirror", "sleep: timeout refused: ${e.message}")
+            keepScreenOn(context, true)
             false
         }
     }
 
+    /** Wakes a dark display and restores the awake state; safe to call at any time. */
     @Suppress("DEPRECATION")
     fun wake(context: Context) {
         val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
-        if (pm.isInteractive) return
-        pm.newWakeLock(
-            PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP or PowerManager.ON_AFTER_RELEASE,
-            "mirror:wake",
-        ).acquire(1_000)
-        Log.i("Mirror", "wake: display on")
+        if (!pm.isInteractive) {
+            pm.newWakeLock(
+                PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP or PowerManager.ON_AFTER_RELEASE,
+                "mirror:wake",
+            ).acquire(1_000)
+            Log.i("Mirror", "wake: display on")
+        }
+        awake(context)
+    }
+
+    /**
+     * The awake state: the window holds the panel on and the system timeout is
+     * long again. Also run at every start, so a process that died asleep cannot
+     * leave the mirror on a ten-second timeout.
+     */
+    fun awake(context: Context) {
+        keepScreenOn(context, true)
+        if (!canSleep(context)) return
+        val wanted = awakeTimeout(context)
+        val current = Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_OFF_TIMEOUT, wanted)
+        if (current == wanted) return
+        try {
+            Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_OFF_TIMEOUT, wanted)
+            Log.i("Mirror", "awake: screen timeout back to ${wanted / 1000} s")
+        } catch (e: SecurityException) {
+            Log.w("Mirror", "awake: timeout refused: ${e.message}")
+        }
+    }
+
+    /**
+     * The timeout to restore on wake: the one the mirror had before the app first
+     * touched it, remembered on first sight. A short value found at that moment is
+     * the app's own, left by a process that died asleep, and the default stands in.
+     */
+    private fun awakeTimeout(context: Context): Int {
+        val prefs = context.getSharedPreferences("mirror", Context.MODE_PRIVATE)
+        val saved = prefs.getInt(PREF_AWAKE, 0)
+        if (saved > ASLEEP_TIMEOUT_MS) return saved
+        val found = Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_OFF_TIMEOUT, DEFAULT_AWAKE_TIMEOUT_MS)
+        val chosen = if (found > ASLEEP_TIMEOUT_MS) found else DEFAULT_AWAKE_TIMEOUT_MS
+        prefs.edit().putInt(PREF_AWAKE, chosen).apply()
+        return chosen
+    }
+
+    private fun keepScreenOn(context: Context, on: Boolean) {
+        val window = (context as? Activity)?.window ?: return
+        if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 }

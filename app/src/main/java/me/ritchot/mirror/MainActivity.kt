@@ -1,7 +1,6 @@
 package me.ritchot.mirror
 
 import android.os.Bundle
-import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.CompositionLocalProvider
@@ -15,7 +14,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         CrashGuard.install(this)
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // Holds the panel on, and puts the system screen timeout back if a process died asleep.
+        Sleeper.awake(this)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         hideSystemBars()
         setContent {

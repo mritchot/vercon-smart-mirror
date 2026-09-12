@@ -11,6 +11,9 @@
          both are app-ops granted once over the shell. -->
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Sleep: the screen-off timeout is set short to switch the display off, long again on wake;
+         an app-op granted once over the shell. -->
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" />
 
     <!-- Android 11 package visibility: needed to look up the intercom app's launcher intent. -->
     <queries>
@@ -42,19 +45,6 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
-
-        <!-- Force-lock device admin: lets the app switch the display off for real. -->
-        <receiver
-            android:name=".SleepAdmin"
-            android:exported="true"
-            android:permission="android.permission.BIND_DEVICE_ADMIN">
-            <meta-data
-                android:name="android.app.device_admin"
-                android:resource="@xml/device_admin" />
-            <intent-filter>
-                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
-            </intent-filter>
-        </receiver>
 
         <receiver
             android:name=".FeedsReceiver"

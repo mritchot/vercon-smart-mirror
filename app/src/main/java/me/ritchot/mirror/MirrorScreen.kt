@@ -105,9 +105,10 @@ fun MirrorScreen() {
     }
     LaunchedEffect(presence.present) { if (presence.present) lastTouch = System.currentTimeMillis() }
 
-    // Sleep switches the display off when the app is a device admin (see Sleeper);
-    // otherwise a black shroud stands in. The tap that wakes the panel never reaches
-    // the app, so a resume counts as a touch, and the phone coming home wakes it.
+    // Sleep lets the display switch itself off when the app may write the system
+    // screen timeout (see Sleeper); otherwise a black shroud stands in. The tap that
+    // wakes the panel never reaches the app, so a resume counts as a touch, and the
+    // phone coming home wakes it.
     var shroud by remember { mutableStateOf(false) }
     var wasAsleep by remember { mutableStateOf(false) }
     LaunchedEffect(screen) {
@@ -586,5 +587,5 @@ private fun PanelBrightness(night: Boolean, screen: Screen, cfg: ConfigValues) {
 /** The one-time shell grants the app depends on, as shown on the config panel; a reboot has dropped one before. */
 private fun grantsLabel(context: android.content.Context): String {
     fun mark(ok: Boolean) = if (ok) "OK" else "NO"
-    return "SLEEP " + mark(Sleeper.canLock(context)) + " · WATCHER " + mark(Intercom.granted(context)) + " · MIC " + mark(Sound.micPermitted(context))
+    return "SLEEP " + mark(Sleeper.canSleep(context)) + " · WATCHER " + mark(Intercom.granted(context)) + " · MIC " + mark(Sound.micPermitted(context))
 }
