@@ -10,6 +10,11 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 
+/** Whether the mirror's own activity is in front, for loops that only matter when it is not. */
+object Foreground {
+    @Volatile var mirror = false
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -30,7 +35,13 @@ class MainActivity : ComponentActivity() {
     // The hot corner exists only while something else is in front of the mirror.
     override fun onResume() {
         super.onResume()
+        Foreground.mirror = true
         HotCorner.hide(this)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        Foreground.mirror = false
     }
 
     override fun onStop() {

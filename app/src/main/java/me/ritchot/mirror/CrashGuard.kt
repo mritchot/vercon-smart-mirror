@@ -1,5 +1,6 @@
 package me.ritchot.mirror
 
+import android.annotation.SuppressLint
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
@@ -13,6 +14,8 @@ import kotlin.system.exitProcess
  * uncaught error, log it, ask the alarm service to relaunch in two seconds,
  * and exit cleanly instead of showing the crash dialog.
  */
+// Holds the application context only.
+@SuppressLint("StaticFieldLeak")
 object CrashGuard {
     private var app: Context? = null
 

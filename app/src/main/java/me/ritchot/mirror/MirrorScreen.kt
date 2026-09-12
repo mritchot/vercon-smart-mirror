@@ -24,6 +24,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -59,16 +60,17 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 
 private const val MAINTENANCE_TAPS = 13
-private val HHMM: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
-private val YMD: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy.MM.dd")
 private val SS: DateTimeFormatter = DateTimeFormatter.ofPattern("ss")
 
 private enum class View { MAIN, AGENDA, DAY, CONFIG }
@@ -180,22 +182,26 @@ fun MirrorScreen() {
     }
     val currentRightTap by rememberUpdatedState(rightTap)
     // Sound settings apply at start and on change. The mute is re-asserted every
-    // minute so a call app that switches the microphone back on does not keep it on.
+    // minute so a call app that switches the microphone back on does not keep it
+    // on. ON is applied once and then left alone, so a mute made inside a call stands.
     LaunchedEffect(cfg.volume) { Sound.applyVolume(context, cfg.volume) }
     LaunchedEffect(cfg.micMuted) {
-        while (true) {
-            Sound.applyMic(context, cfg.micMuted)
+        Sound.applyMic(context, cfg.micMuted)
+        while (cfg.micMuted) {
             delay(60_000)
+            Sound.applyMic(context, true)
         }
     }
     val scope = rememberCoroutineScope()
     var soundResult by remember { mutableStateOf<String?>(null) }
+    var soundJob by remember { mutableStateOf<Job?>(null) }
     // The lobby app's call screen covers the mirror; the watcher wakes the display for
     // it and brings the mirror back once the call is over.
     LaunchedEffect(Unit) { Intercom.watch(context) { cfg } }
     var manualMode by remember { mutableStateOf<Mode?>(null) }
     var manualUntil by remember { mutableStateOf<ZonedDateTime?>(null) }
     var importResult by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(calendar.loadedAt) { if (calendar.loadedAt != null) importResult = null }
     var agendaPage by remember { mutableIntStateOf(0) }
     var dayShown by remember { mutableStateOf(now.toLocalDate()) }
     var dayFrom by remember { mutableStateOf(View.AGENDA) }
@@ -211,7 +217,12 @@ fun MirrorScreen() {
             cityIndex = 0
         }
     }
-    LaunchedEffect(idle, cities) { if (idle || cityIndex >= cities.size) { slideDir = -1; cityIndex = 0 } }
+    // Idle shows the main screen only: an open agenda, day, or config view would
+    // keep the calendar on the glass after the phone has left.
+    LaunchedEffect(idle, cities) {
+        if (idle) view = View.MAIN
+        if (idle || cityIndex >= cities.size) { slideDir = -1; cityIndex = 0 }
+    }
     // City blocks slide in the swipe direction; the seconds tick underneath without re-animating.
     val citySlide: AnimatedContentTransitionScope<Int>.() -> ContentTransform = {
         (slideInHorizontally(tween(420)) { w -> slideDir * w / 3 } + fadeIn(tween(320)))
@@ -224,15 +235,17 @@ fun MirrorScreen() {
     val manualActive = manualMode != null && manualUntil?.isAfter(now) == true
     val mode = if (manualActive) manualMode!! else if (workHidden(now, cfg)) Mode.PERSONAL else Mode.ALL
     val events = calendar.events.inMode(mode)
-    // Into idle: a hold anywhere, while the guest lock is on and the mirror has
-    // been in front for a moment. Out of idle: only while the phone answers on
-    // the Wi-Fi. Reads state at call time: pointer handlers capture this lambda once.
-    val toggleIdle: () -> Unit = {
+    // A hold anywhere enters the guest lock, while the lock is on and the mirror
+    // has been in front for a moment; the corner pattern is the only way out of
+    // it. Reads state at call time: pointer handlers capture this lambda once.
+    val enterIdle: () -> Unit = {
         val autoNow = presence.configured && !presence.present
-        if (System.currentTimeMillis() - resumedAt < RESUME_GRACE_MS) {
-            // Just back in front: the hold was meant for whatever was here before.
+        // Just back in front: the hold was meant for whatever was here before.
+        val settled = System.currentTimeMillis() - resumedAt >= RESUME_GRACE_MS
+        if (!settled) {
+            // nothing
         } else if (!cfg.guestLock) {
-            // No long-press lock; a long press while away still explains the empty glass.
+            // No hold lock; a hold while away still explains the empty glass.
             if (autoNow) flash = "USER NOT DETECTED · ユーザー未検出"
         } else if (!manualIdle && !autoNow) {
             manualIdle = true
@@ -241,7 +254,7 @@ fun MirrorScreen() {
             flash = "USER NOT DETECTED · ユーザー未検出"
         }
     }
-    val currentToggle by rememberUpdatedState(toggleIdle)
+    val currentEnterIdle by rememberUpdatedState(enterIdle)
     LaunchedEffect(flash) {
         if (flash != null) {
             delay(3000L)
@@ -261,7 +274,7 @@ fun MirrorScreen() {
                     lastTouch = System.currentTimeMillis()
                 }
             }
-            .hold(GUEST_HOLD_MS) { currentToggle() }
+            .hold(GUEST_HOLD_MS) { currentEnterIdle() }
             .pointerInput(Unit) {
                 detectTapGestures(
                     onTap = { pos ->
@@ -344,11 +357,13 @@ fun MirrorScreen() {
 
         AnimatedVisibility(visible = view == View.CONFIG, enter = fadeIn(tween(300)), exit = fadeOut(tween(200))) {
             Box(Modifier.fillMaxSize()) {
+                // The grant checks are binder calls; once on entry is enough.
+                val grants = remember(view) { grantsLabel(context) }
                 ConfigScreen(
-                    cfg, calendar.status, presence, phoneIp, now.toLocalDate(), importResult, soundResult, grantsLabel(context), lightOn, p,
+                    cfg, calendar.status, presence, phoneIp, now.toLocalDate(), importResult, soundResult, grants, lightOn, p,
                     onChange = { c -> cfg = c; store.save(c) },
                     onLamp = setLight,
-                    onSoundTest = { scope.launch { Sound.test(context) { soundResult = it } } },
+                    onSoundTest = { if (soundJob?.isActive != true) soundJob = scope.launch { Sound.test(context) { soundResult = it } } },
                     onIntercom = { Apps.intercom(context) },
                     onSettings = { Apps.settings(context) },
                     onRefresh = { refreshKey++; importResult = "REFRESHING" },
@@ -364,7 +379,7 @@ fun MirrorScreen() {
         val scale by animateFloatAsState(if (small) 64f / 176f else 1f, tween(450), label = "clock")
         val top by animateFloatAsState(if (small) 64f else 24f, tween(450), label = "clockTop")
         Box(
-            Modifier.offset(96.dp, top.dp)
+            Modifier.offset { IntOffset(96, top.roundToInt()) }
                 .graphicsLayer { scaleX = scale; scaleY = scale; transformOrigin = TransformOrigin(0f, 0f) }
                 .clockTaps(
                     onTap = {
@@ -388,7 +403,7 @@ fun MirrorScreen() {
             }
         }
 
-        // Asleep without a device-admin grant: a black shroud above everything; its
+        // Asleep without the settings grant: a black shroud above everything; its
         // first touch only wakes the panel.
         if (shroud) {
             Box(
@@ -405,10 +420,10 @@ fun MirrorScreen() {
 }
 
 @Composable
-private fun androidx.compose.foundation.layout.BoxScope.MainBlocks(
+private fun BoxScope.MainBlocks(
     visible: Boolean,
     modifier: Modifier = Modifier,
-    content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit,
+    content: @Composable BoxScope.() -> Unit,
 ) {
     AnimatedVisibility(
         visible = visible,
@@ -423,8 +438,8 @@ private fun androidx.compose.foundation.layout.BoxScope.MainBlocks(
 private fun offsetLabel(there: ZonedDateTime, home: ZonedDateTime): String {
     val minutes = (there.offset.totalSeconds - home.offset.totalSeconds) / 60
     val sign = if (minutes >= 0) "+" else "-"
-    val abs = kotlin.math.abs(minutes)
-    return if (abs % 60 == 0) "$sign${abs / 60}H" else "$sign${abs / 60}H${abs % 60}"
+    val size = abs(minutes)
+    return if (size % 60 == 0) "$sign${size / 60}H" else "$sign${size / 60}H${size % 60}"
 }
 
 @Composable
@@ -511,7 +526,7 @@ private fun openSettings(context: Context) {
 
 private enum class Screen { AWAKE, DIM, SLEEP }
 
-enum class Corner { TL, TR, BR, BL }
+private enum class Corner { TL, TR, BR, BL }
 
 private val PATTERN = listOf(Corner.TL, Corner.TR, Corner.BR, Corner.BL, Corner.TL, Corner.TR, Corner.BR, Corner.BL)
 private const val PATTERN_GAP_MS = 6_000L
@@ -566,8 +581,8 @@ private fun cornerOf(x: Float, y: Float, w: Int, h: Int): Corner? {
 /**
  * Backlight through the window: the HOME window is always in front, so no
  * settings permission is needed. Awake by day follows the system; the night
- * and dimmed levels come from the config panel; sleep drops it to the panel's
- * minimum under a black shroud.
+ * and dimmed levels come from the config panel; sleep sets the override to off,
+ * whether the display then switches itself off or the shroud stands in.
  */
 @Composable
 private fun PanelBrightness(night: Boolean, screen: Screen, cfg: ConfigValues) {
@@ -585,7 +600,7 @@ private fun PanelBrightness(night: Boolean, screen: Screen, cfg: ConfigValues) {
 }
 
 /** The one-time shell grants the app depends on, as shown on the config panel; a reboot has dropped one before. */
-private fun grantsLabel(context: android.content.Context): String {
+private fun grantsLabel(context: Context): String {
     fun mark(ok: Boolean) = if (ok) "OK" else "NO"
     return "SLEEP " + mark(Sleeper.canSleep(context)) + " · WATCHER " + mark(Intercom.granted(context)) + " · MIC " + mark(Sound.micPermitted(context))
 }

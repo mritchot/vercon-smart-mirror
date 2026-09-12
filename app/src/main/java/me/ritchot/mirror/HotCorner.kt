@@ -1,5 +1,6 @@
 package me.ritchot.mirror
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -40,6 +41,8 @@ object Apps {
  * opens a strip with HOME, INTERCOM, and SETTINGS, the way off any screen the
  * panel has no button for. Needs the overlay app-op the intercom watcher already uses.
  */
+// The overlay view is built on the application context and removed in hide(), so it cannot outlive the process.
+@SuppressLint("StaticFieldLeak")
 object HotCorner {
     private var holdMs = 5_000L
     private const val STRIP_MS = 10_000L
@@ -84,6 +87,8 @@ object HotCorner {
         params = null
     }
 
+    // The hold is the only gesture; no click and no accessibility service reaches the glass.
+    @SuppressLint("ClickableViewAccessibility")
     private fun corner(app: Context, root: FrameLayout, wm: WindowManager): View {
         val target = FrameLayout(app)
         target.layoutParams = FrameLayout.LayoutParams(CORNER_PX, CORNER_PX).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL }

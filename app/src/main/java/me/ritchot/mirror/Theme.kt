@@ -24,7 +24,7 @@ val NightPalette = Palette(
     box = Color(0x8CA6341F),
 )
 
-class Greeting(val kana: String, val english: String)
+data class Greeting(val kana: String, val english: String)
 
 /** Night follows the configured window; the day bands are fixed at 11:00 and 17:00. */
 fun greetingFor(t: ZonedDateTime, c: ConfigValues): Greeting = when {

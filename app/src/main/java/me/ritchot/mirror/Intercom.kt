@@ -4,7 +4,6 @@ import android.app.AppOpsManager
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
-import android.content.Intent
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.os.PowerManager
@@ -52,12 +51,28 @@ object Intercom {
         var settingsSince = 0L
         var woke = false
         var lastLog = 0L
+        var rested = false
         val event = UsageEvents.Event()
         while (true) {
             val now = System.currentTimeMillis()
-            val quietMs = config().intercomQuietSec * 1000L
+            if (Foreground.mirror) {
+                // Nothing is in front of a resumed mirror; the usage query can rest.
+                rested = true
+                foreground = null
+                quietSince = 0L
+                settingsSince = 0L
+                delay(POLL_MS)
+                continue
+            }
+            if (rested) {
+                // Catch the resume event of whatever has just covered the mirror.
+                since = now - 60_000
+                rested = false
+            }
+            val c = config()
+            val quietMs = c.intercomQuietSec * 1000L
             // Android hides third-party overlays over Settings, so the hot corner cannot help there; a timer does.
-            val settingsMs = config().settingsReturnMin * 60_000L
+            val settingsMs = c.settingsReturnMin * 60_000L
             val events = usage.queryEvents(since - 1_000, now)
             while (events.hasNextEvent()) {
                 events.getNextEvent(event)
@@ -69,7 +84,9 @@ object Intercom {
                 val recording = am.activeRecordingConfigurations.size
                 val playing = am.activePlaybackConfigurations.map { it.audioAttributes.usage }
                 val busy = mode != AudioManager.MODE_NORMAL || recording > 0 || playing.any { it in BUSY_USAGES }
-                if (!pm.isInteractive && !woke) {
+                // One wake per dark spell; the latch clears whenever the display is on again.
+                if (pm.isInteractive) woke = false
+                else if (!woke) {
                     Sleeper.wake(context)
                     woke = true
                 }
@@ -79,7 +96,8 @@ object Intercom {
                     lastLog = now
                 }
                 if (quietMs > 0L && quietSince != 0L && now - quietSince >= quietMs) {
-                    bringMirrorBack(context)
+                    Log.i("Mirror", "intercom quiet for ${quietMs / 1000} s: bringing the mirror back")
+                    Apps.home(context)
                     quietSince = 0L
                     foreground = null
                 }
@@ -90,8 +108,8 @@ object Intercom {
             if (foreground == SETTINGS) {
                 if (settingsSince == 0L) settingsSince = now
                 if (settingsMs > 0L && now - settingsSince >= settingsMs) {
-                    Log.i("Mirror", "settings in front for ${settingsMs / 60_000} min")
-                    bringMirrorBack(context)
+                    Log.i("Mirror", "settings in front for ${settingsMs / 60_000} min: bringing the mirror back")
+                    Apps.home(context)
                     settingsSince = 0L
                     foreground = null
                 }
@@ -99,17 +117,6 @@ object Intercom {
                 settingsSince = 0L
             }
             delay(POLL_MS)
-        }
-    }
-
-    private fun bringMirrorBack(context: Context) {
-        val intent = Intent(context, MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-        try {
-            context.startActivity(intent)
-            Log.i("Mirror", "intercom quiet: mirror brought back")
-        } catch (e: Exception) {
-            Log.w("Mirror", "intercom: could not bring the mirror back: ${e.message}")
         }
     }
 }

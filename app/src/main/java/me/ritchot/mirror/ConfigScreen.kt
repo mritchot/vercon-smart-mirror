@@ -21,11 +21,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 
-private val HHMM: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
-private val MMDD: DateTimeFormatter = DateTimeFormatter.ofPattern("MM.dd")
-private val YMD: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy.MM.dd")
 
 // The panel shares the other views' rhythm: header at y=76, body from y=184, actions
 // on the bottom line 56 px above the edge. Controls are 52 px like the mode chips.
@@ -100,7 +96,7 @@ fun ConfigScreen(
                         }
                     }
                 }
-                StepperRow("HOME IN", p, null, {}, {},
+                StepperRow("HOME IN", p,
                     secondsLabel(cfg.cityReturnSec, "STAYS"), { onChange(cfg.copy(cityReturnSec = stepLadder(RETURN_LADDER, cfg.cityReturnSec, -1))) }, { onChange(cfg.copy(cityReturnSec = stepLadder(RETURN_LADDER, cfg.cityReturnSec, 1))) })
                 OnOffRow("SECONDS", cfg.secondsOn, p) { onChange(cfg.copy(secondsOn = it)) }
                 Section("FEEDS · カレンダー", p)
@@ -121,24 +117,24 @@ fun ConfigScreen(
             // The panel itself: colour, power, brightness, sound.
             Column(Modifier.width(NARROW.dp), verticalArrangement = Arrangement.spacedBy(ROW_GAP.dp)) {
                 Section("NIGHT RED · 夜間モード", p, first = true)
-                StepperRow("FROM", p, null, {}, {},
+                StepperRow("FROM", p,
                     formatMinutes(cfg.nightStartMin), { onChange(cfg.copy(nightStartMin = cycleMin(cfg.nightStartMin, -15))) }, { onChange(cfg.copy(nightStartMin = cycleMin(cfg.nightStartMin, 15))) })
-                StepperRow("UNTIL", p, null, {}, {},
+                StepperRow("UNTIL", p,
                     formatMinutes(cfg.nightEndMin), { onChange(cfg.copy(nightEndMin = cycleMin(cfg.nightEndMin, -15))) }, { onChange(cfg.copy(nightEndMin = cycleMin(cfg.nightEndMin, 15))) })
-                StepperRow("PANEL", p, null, {}, {},
+                StepperRow("PANEL", p,
                     "${cfg.nightLevel}%", { onChange(cfg.copy(nightLevel = stepPercent(cfg.nightLevel, false))) }, { onChange(cfg.copy(nightLevel = stepPercent(cfg.nightLevel, true))) })
                 Section("DISPLAY · 画面 · IDLE MINUTES", p)
-                StepperRow("DIM", p, null, {}, {},
+                StepperRow("DIM", p,
                     minutesLabel(cfg.dimMinutes), { onChange(cfg.copy(dimMinutes = (cfg.dimMinutes - 5).coerceIn(0, 180))) }, { onChange(cfg.copy(dimMinutes = (cfg.dimMinutes + 5).coerceIn(0, 180))) })
-                StepperRow("SLEEP", p, null, {}, {},
+                StepperRow("SLEEP", p,
                     minutesLabel(cfg.sleepMinutes), { onChange(cfg.copy(sleepMinutes = (cfg.sleepMinutes - 5).coerceIn(0, 240))) }, { onChange(cfg.copy(sleepMinutes = (cfg.sleepMinutes + 5).coerceIn(0, 240))) })
                 Section("DIMMED TO · 減光", p)
-                StepperRow("DAY", p, null, {}, {},
+                StepperRow("DAY", p,
                     "${cfg.dimDay}%", { onChange(cfg.copy(dimDay = stepPercent(cfg.dimDay, false))) }, { onChange(cfg.copy(dimDay = stepPercent(cfg.dimDay, true))) })
-                StepperRow("NIGHT", p, null, {}, {},
+                StepperRow("NIGHT", p,
                     "${cfg.dimNight}%", { onChange(cfg.copy(dimNight = stepPercent(cfg.dimNight, false))) }, { onChange(cfg.copy(dimNight = stepPercent(cfg.dimNight, true))) })
                 Section("SOUND · 音 · RING, CALL, MEDIA", p)
-                StepperRow("VOLUME", p, null, {}, {},
+                StepperRow("VOLUME", p,
                     if (cfg.volume == 0) "MUTE" else "${cfg.volume * 10}%", { onChange(cfg.copy(volume = (cfg.volume - 1).coerceIn(0, 10))) }, { onChange(cfg.copy(volume = (cfg.volume + 1).coerceIn(0, 10))) })
                 OnOffRow("MIC", !cfg.micMuted, p) { onChange(cfg.copy(micMuted = !it)) }
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -157,21 +153,21 @@ fun ConfigScreen(
                     else -> "AWAY" + (seen?.let { " · SEEN $it" } ?: " · NEVER SEEN")
                 }, p)
                 OnOffRow("PRESENCE", cfg.presenceOn, p) { onChange(cfg.copy(presenceOn = it)) }
-                StepperRow("AWAY IN", p, null, {}, {},
+                StepperRow("AWAY IN", p,
                     "${cfg.awayMinutes} MIN", { onChange(cfg.copy(awayMinutes = (cfg.awayMinutes - 1).coerceIn(1, 30))) }, { onChange(cfg.copy(awayMinutes = (cfg.awayMinutes + 1).coerceIn(1, 30))) })
                 OnOffRow("LOCK", cfg.guestLock, p) { onChange(cfg.copy(guestLock = it)) }
                 Section("BACK TO THE MIRROR · 戻る", p)
-                StepperRow("INTERCOM", p, null, {}, {},
+                StepperRow("INTERCOM", p,
                     secondsLabel(cfg.intercomQuietSec, "OFF"), { onChange(cfg.copy(intercomQuietSec = stepLadder(QUIET_LADDER, cfg.intercomQuietSec, -1))) }, { onChange(cfg.copy(intercomQuietSec = stepLadder(QUIET_LADDER, cfg.intercomQuietSec, 1))) })
-                StepperRow("SETTINGS", p, null, {}, {},
+                StepperRow("SETTINGS", p,
                     minutesLabel(cfg.settingsReturnMin), { onChange(cfg.copy(settingsReturnMin = (cfg.settingsReturnMin - 1).coerceIn(0, 10))) }, { onChange(cfg.copy(settingsReturnMin = (cfg.settingsReturnMin + 1).coerceIn(0, 10))) })
-                StepperRow("TOP EDGE", p, null, {}, {},
+                StepperRow("TOP EDGE", p,
                     secondsLabel(cfg.hotSpotHoldSec, "OFF"), { onChange(cfg.copy(hotSpotHoldSec = (cfg.hotSpotHoldSec - 1).coerceIn(0, 10))) }, { onChange(cfg.copy(hotSpotHoldSec = (cfg.hotSpotHoldSec + 1).coerceIn(0, 10))) })
                 Section("LAMP · 照明 · TRIPLE-TAP RIGHT", p)
                 OnOffRow("LAMP", lightOn, p, onLamp)
-                StepperRow("LEVEL", p, null, {}, {},
+                StepperRow("LEVEL", p,
                     "${cfg.lampLevel}%", { onChange(cfg.copy(lampLevel = (cfg.lampLevel - 10).coerceIn(10, 100))) }, { onChange(cfg.copy(lampLevel = (cfg.lampLevel + 10).coerceIn(10, 100))) })
-                StepperRow("WARMTH", p, null, {}, {},
+                StepperRow("WARMTH", p,
                     warmthLabel(cfg.lampWarmth), { onChange(cfg.copy(lampWarmth = (cfg.lampWarmth - 10).coerceIn(0, 100))) }, { onChange(cfg.copy(lampWarmth = (cfg.lampWarmth + 10).coerceIn(0, 100))) })
                 OnOffRow("TAP", cfg.lampTap, p) { onChange(cfg.copy(lampTap = it)) }
             }
@@ -279,6 +275,11 @@ private fun Action(text: String, p: Palette, onTap: () -> Unit, modifier: Modifi
     val current by rememberUpdatedState(onTap)
     Label(text, size = 20, color = p.faint, spacing = 6f, modifier = modifier.pointerInput(Unit) { detectTapGestures(onTap = { current() }) })
 }
+
+/** A stepper over one value; the day-and-time form below is for the weekly window. */
+@Composable
+private fun StepperRow(label: String, p: Palette, valueText: String, onDown: () -> Unit, onUp: () -> Unit) =
+    StepperRow(label, p, null, {}, {}, valueText, onDown, onUp)
 
 @Composable
 private fun StepperRow(

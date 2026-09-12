@@ -4,6 +4,7 @@ import android.content.Context
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 
 /**
  * Everything the config panel can change. Minutes are minutes after midnight;
@@ -45,34 +46,38 @@ data class ConfigValues(
 class ConfigStore(context: Context) {
     private val prefs = context.getSharedPreferences("mirror", Context.MODE_PRIVATE)
 
-    fun load(): ConfigValues = ConfigValues(
-        hideFromDay = prefs.getInt("hide_from_day", 5),
-        hideFromMin = prefs.getInt("hide_from_min", 16 * 60),
-        hideToDay = prefs.getInt("hide_to_day", 7),
-        hideToMin = prefs.getInt("hide_to_min", 19 * 60),
-        nightStartMin = prefs.getInt("night_start", 19 * 60 + 15),
-        nightEndMin = prefs.getInt("night_end", 6 * 60 + 45),
-        awayMinutes = prefs.getInt("away_minutes", 5),
-        holidayUntil = prefs.getLong("holiday_until", 0L),
-        dimMinutes = prefs.getInt("dim_minutes", 20),
-        sleepMinutes = prefs.getInt("sleep_minutes", 30),
-        volume = prefs.getInt("volume", 6),
-        micMuted = prefs.getBoolean("mic_muted", false),
-        lampLevel = prefs.getInt("lamp_level", 50),
-        lampWarmth = prefs.getInt("lamp_warmth", 50),
-        lampTap = prefs.getBoolean("lamp_tap", true),
-        presenceOn = prefs.getBoolean("presence_on", true),
-        guestLock = prefs.getBoolean("guest_lock", true),
-        secondsOn = prefs.getBoolean("seconds", true),
-        hiddenCities = prefs.getStringSet("hidden_cities", null)?.toSet() ?: emptySet(),
-        cityReturnSec = prefs.getInt("city_return", 90),
-        nightLevel = prefs.getInt("night_level", 35),
-        dimDay = prefs.getInt("dim_day", 15),
-        dimNight = prefs.getInt("dim_night", 8),
-        intercomQuietSec = prefs.getInt("intercom_quiet", 60),
-        settingsReturnMin = prefs.getInt("settings_return", 2),
-        hotSpotHoldSec = prefs.getInt("hot_spot_hold", 5),
-    )
+    /** The data class carries the defaults; a missing key reads as one of them. */
+    fun load(): ConfigValues {
+        val d = ConfigValues()
+        return ConfigValues(
+            hideFromDay = prefs.getInt("hide_from_day", d.hideFromDay),
+            hideFromMin = prefs.getInt("hide_from_min", d.hideFromMin),
+            hideToDay = prefs.getInt("hide_to_day", d.hideToDay),
+            hideToMin = prefs.getInt("hide_to_min", d.hideToMin),
+            nightStartMin = prefs.getInt("night_start", d.nightStartMin),
+            nightEndMin = prefs.getInt("night_end", d.nightEndMin),
+            awayMinutes = prefs.getInt("away_minutes", d.awayMinutes),
+            holidayUntil = prefs.getLong("holiday_until", d.holidayUntil),
+            dimMinutes = prefs.getInt("dim_minutes", d.dimMinutes),
+            sleepMinutes = prefs.getInt("sleep_minutes", d.sleepMinutes),
+            volume = prefs.getInt("volume", d.volume),
+            micMuted = prefs.getBoolean("mic_muted", d.micMuted),
+            lampLevel = prefs.getInt("lamp_level", d.lampLevel),
+            lampWarmth = prefs.getInt("lamp_warmth", d.lampWarmth),
+            lampTap = prefs.getBoolean("lamp_tap", d.lampTap),
+            presenceOn = prefs.getBoolean("presence_on", d.presenceOn),
+            guestLock = prefs.getBoolean("guest_lock", d.guestLock),
+            secondsOn = prefs.getBoolean("seconds", d.secondsOn),
+            hiddenCities = prefs.getStringSet("hidden_cities", null)?.toSet() ?: d.hiddenCities,
+            cityReturnSec = prefs.getInt("city_return", d.cityReturnSec),
+            nightLevel = prefs.getInt("night_level", d.nightLevel),
+            dimDay = prefs.getInt("dim_day", d.dimDay),
+            dimNight = prefs.getInt("dim_night", d.dimNight),
+            intercomQuietSec = prefs.getInt("intercom_quiet", d.intercomQuietSec),
+            settingsReturnMin = prefs.getInt("settings_return", d.settingsReturnMin),
+            hotSpotHoldSec = prefs.getInt("hot_spot_hold", d.hotSpotHoldSec),
+        )
+    }
 
     fun save(c: ConfigValues) {
         prefs.edit()
@@ -141,6 +146,11 @@ fun isNight(t: ZonedDateTime, c: ConfigValues): Boolean {
 }
 
 fun formatMinutes(min: Int): String = "%02d:%02d".format(min / 60, min % 60)
+
+/** The date and time formats every view shares. */
+val HHMM: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+val MMDD: DateTimeFormatter = DateTimeFormatter.ofPattern("MM.dd")
+val YMD: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy.MM.dd")
 
 val DAY_SHORT = listOf("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN")
 val DAY_KANJI = listOf("月", "火", "水", "木", "金", "土", "日")

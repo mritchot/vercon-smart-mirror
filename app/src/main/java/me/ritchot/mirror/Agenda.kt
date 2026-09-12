@@ -1,5 +1,7 @@
 package me.ritchot.mirror
 
+import android.content.Context
+import android.os.PowerManager
 import android.util.Log
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -18,7 +20,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -39,7 +40,6 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -48,7 +48,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.isActive
 import java.time.LocalDate
 import java.time.ZonedDateTime
-import java.time.format.DateTimeFormatter
 
 enum class Mode { ALL, PERSONAL, WORK }
 
@@ -105,7 +104,7 @@ private fun rowCapFor(counts: List<Int>): Int {
 
 /** Fetches every configured feed on a timer; [refreshKey] forces a run. */
 @Composable
-fun rememberCalendar(context: android.content.Context, store: ConfigStore, refreshKey: Int, networkVersion: Int): State<CalendarState> {
+fun rememberCalendar(context: Context, store: ConfigStore, refreshKey: Int, networkVersion: Int): State<CalendarState> {
     val state = remember { mutableStateOf(CalendarState(emptyList(), emptyList(), null)) }
     val feedsVersion by FeedsBus.version.collectAsState()
     LaunchedEffect(refreshKey, feedsVersion, networkVersion) {
@@ -118,7 +117,7 @@ fun rememberCalendar(context: android.content.Context, store: ConfigStore, refre
                 Log.i("Mirror", "calendar: ${cached.events.size} cached events shown, saved ${cached.savedAt.toLocalTime()}")
             }
         }
-        val pm = context.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager
+        val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
         var failures = 0
         while (isActive) {
             // A dark panel is dozing and has no network; fetching then only fails. The
@@ -155,8 +154,10 @@ fun rememberCalendar(context: android.content.Context, store: ConfigStore, refre
             if (!anyFailed) withContext(Dispatchers.IO) { CalendarCache.save(context, sorted) }
             failures = if (anyFailed) failures + 1 else 0
             // A process can keep failing name resolution long after Wi-Fi returns;
-            // a relaunch is the one cure seen to work, so take it after repeated failures.
-            if (failures >= RELAUNCH_AFTER_FAILURES && pm.isInteractive && status.any { it.error == "UnknownHostException" }) {
+            // a relaunch is the one cure seen to work, so take it after repeated
+            // failures, and only with the mirror in front: a relaunch clears the
+            // task, which would close a call screen or a pairing dialog.
+            if (failures >= RELAUNCH_AFTER_FAILURES && pm.isInteractive && Foreground.mirror && status.any { it.error == "UnknownHostException" }) {
                 Log.w("Mirror", "feeds unresolved $failures times, relaunching")
                 CrashGuard.relaunch()
             }
@@ -188,8 +189,6 @@ fun Modifier.swipeHorizontal(key: Any?, onSwipe: (direction: Int) -> Unit): Modi
 
 private const val SWIPE_PX = 140f
 
-private val HHMM: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
-private val MMDD: DateTimeFormatter = DateTimeFormatter.ofPattern("MM.dd")
 
 private fun timeLabel(e: Event): String = if (e.allDay) "終日" else e.start.format(HHMM)
 
@@ -290,15 +289,20 @@ fun AgendaFull(
     onDay: (LocalDate) -> Unit,
 ) {
     val today = now.toLocalDate()
-    val days = (0 until 2 * PAGE_DAYS).map { today.plusDays(it.toLong()) }
-    val byDay = HashMap<LocalDate, MutableList<Event>>()
-    for (e in events) {
-        var d = e.start.toLocalDate()
-        val last = e.end.minusNanos(1).toLocalDate()
-        while (!d.isAfter(last)) {
-            if (d in days) byDay.getOrPut(d) { ArrayList() }.add(e)
-            d = d.plusDays(1)
+    // Grouping is by event list and day, not by the clock tick that recomposes this view.
+    val (days, byDay) = remember(events, today) {
+        val days = (0 until 2 * PAGE_DAYS).map { today.plusDays(it.toLong()) }
+        val last = days.last()
+        val byDay = HashMap<LocalDate, MutableList<Event>>()
+        for (e in events) {
+            var d = e.start.toLocalDate()
+            val end = e.end.minusNanos(1).toLocalDate()
+            while (!d.isAfter(end)) {
+                if (!d.isBefore(today) && !d.isAfter(last)) byDay.getOrPut(d) { ArrayList() }.add(e)
+                d = d.plusDays(1)
+            }
         }
+        days to byDay
     }
     val boundary = nextScheduleBoundary(now, cfg)
     val hint = when {
@@ -315,7 +319,7 @@ fun AgendaFull(
             .swipeHorizontal(page) { dir -> val next = page + dir; if (next in 0..1) onPage(next) },
     ) {
         Row(Modifier.offset(x = 248.dp, y = 76.dp), horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.Bottom) {
-            Label(today.format(DateTimeFormatter.ofPattern("yyyy.MM.dd")) + " " + DAY_SHORT[today.dayOfWeek.value - 1], size = 24, color = p.dim, spacing = 6f)
+            Label(today.format(YMD) + " " + DAY_SHORT[today.dayOfWeek.value - 1], size = 24, color = p.dim, spacing = 6f)
             Label((if (page == 0) "前半 · DAYS 1–7" else "後半 · DAYS 8–14") + " · $first – $last", size = 22, color = p.faint, spacing = 6f)
             Row(Modifier.padding(start = 8.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 for (i in 0..1) {
@@ -366,7 +370,6 @@ fun AgendaFull(
         Label("TAP A DAY · SWIPE FOR THE OTHER SEVEN DAYS · TAP CLOCK TO RETURN", size = 20, color = p.faint, spacing = 6f, modifier = Modifier.align(Alignment.BottomStart).offset(y = (-56).dp))
         Label("CONFIG · 設定", size = 20, color = p.faint, spacing = 6f,
             modifier = Modifier.align(Alignment.BottomEnd).offset(y = (-56).dp).pointerInput(Unit) { detectTapGestures(onTap = { onConfig() }) })
-        Spacer(Modifier)
     }
 }
 
@@ -392,9 +395,9 @@ fun DayView(events: List<Event>, day: LocalDate, now: ZonedDateTime, p: Palette,
             Label(listOf(relative, "${rows.size} EVENTS").filter { it.isNotEmpty() }.joinToString(" · "), size = 22, color = p.faint, spacing = 6f)
         }
         Row(Modifier.offset(y = 184.dp), horizontalArrangement = Arrangement.spacedBy(96.dp)) {
-            for (part in listOf(rows.take(perColumn), rows.drop(perColumn).take(perColumn))) {
+            listOf(rows.take(perColumn), rows.drop(perColumn).take(perColumn)).forEachIndexed { i, part ->
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(WEEK_ROW_GAP.dp)) {
-                    if (part.isEmpty() && rows.isEmpty()) Label("—", size = 18, color = p.faint, spacing = 2f)
+                    if (i == 0 && rows.isEmpty()) Label("—", size = 18, color = p.faint, spacing = 2f)
                     for (e in part) EventRow(e, p, false, 816, WEEK_TITLE, 66, marker = false, gap = 16, calSize = 12)
                 }
             }

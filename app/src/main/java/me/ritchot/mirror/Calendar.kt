@@ -1,8 +1,6 @@
 package me.ritchot.mirror
 
-import android.util.Log
 import biweekly.Biweekly
-import biweekly.component.VEvent
 import biweekly.util.ICalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -26,8 +24,6 @@ data class Event(
 
 class FeedStatus(val cal: Cal, val configured: Boolean, val lastOk: ZonedDateTime?, val count: Int, val error: String?)
 
-private const val TAG = "Mirror"
-
 /**
  * Downloads one iCal feed and expands it into events between [from] and [to].
  * Recurring series are iterated; overridden occurrences (RECURRENCE-ID) replace
@@ -48,7 +44,8 @@ suspend fun fetchEvents(url: String, cal: Cal, from: ZonedDateTime, to: ZonedDat
 }
 
 internal fun expand(text: String, cal: Cal, from: ZonedDateTime, to: ZonedDateTime): List<Event> {
-    val ical = Biweekly.parse(text).first() ?: return emptyList()
+    // A 200 that is not a calendar (a captive portal, an interstitial) must not read as an empty feed.
+    val ical = Biweekly.parse(text).first() ?: throw IllegalStateException("no calendar in the response")
     val zone: ZoneId = from.zone
     val tz = TimeZone.getTimeZone(zone)
     val overrides = HashSet<String>()

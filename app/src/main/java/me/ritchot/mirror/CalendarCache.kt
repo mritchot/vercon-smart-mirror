@@ -31,7 +31,7 @@ object CalendarCache {
             tmp.writeText(root.toString())
             tmp.renameTo(file(context))
         } catch (e: Exception) {
-            Log.w("Mirror", "event cache write failed: ${e.message}")
+            Log.w("Mirror", "event cache write failed: ${e.javaClass.simpleName}")
         }
     }
 
@@ -53,7 +53,8 @@ object CalendarCache {
             }
             Cached(events, ZonedDateTime.ofInstant(Instant.ofEpochMilli(root.getLong("saved")), ZoneId.systemDefault()))
         } catch (e: Exception) {
-            Log.w("Mirror", "event cache read failed: ${e.message}")
+            // Only the class: org.json's message quotes the whole file, event titles included.
+            Log.w("Mirror", "event cache read failed: ${e.javaClass.simpleName}")
             null
         }
     }

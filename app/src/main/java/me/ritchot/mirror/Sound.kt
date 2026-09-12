@@ -17,9 +17,9 @@ import kotlin.math.PI
 import kotlin.math.sin
 
 /**
- * Speaker and microphone. The volume setting drives the media, ring, and call
- * streams together, so the intercom rings and talks at the level set on the
- * glass. The microphone mute is the system-wide flag every app records through.
+ * Speaker and microphone. The volume setting drives the media, ring, call, and
+ * notification streams together, so the intercom rings and talks at the level
+ * set on the glass. The microphone mute is the system-wide flag every app records through.
  * Recording needs RECORD_AUDIO, granted once from the shell:
  *   pm grant me.ritchot.mirror android.permission.RECORD_AUDIO
  */
@@ -70,7 +70,6 @@ object Sound {
             onStatus("NO MIC GRANT")
             return
         }
-        // The panel's MIC row already shows whether the microphone is off.
         val parts = ArrayList<String>()
         for ((name, source) in SOURCES) {
             onStatus("LISTENING · $name")
@@ -86,20 +85,21 @@ object Sound {
             val env = if (i < 2400) i / 2400.0 else if (i > n - 2400) (n - i) / 2400.0 else 1.0
             (sin(2 * PI * TONE_HZ * i / RATE) * env * 12_000).toInt().toShort()
         }
-        val track = AudioTrack.Builder()
-            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
-            .setAudioFormat(AudioFormat.Builder().setSampleRate(RATE).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
-            .setTransferMode(AudioTrack.MODE_STATIC)
-            .setBufferSizeInBytes(n * 2)
-            .build()
+        var track: AudioTrack? = null
         try {
+            track = AudioTrack.Builder()
+                .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+                .setAudioFormat(AudioFormat.Builder().setSampleRate(RATE).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+                .setTransferMode(AudioTrack.MODE_STATIC)
+                .setBufferSizeInBytes(n * 2)
+                .build()
             track.write(pcm, 0, n)
             track.play()
             delay(1_200)
         } catch (e: Exception) {
             Log.w("Mirror", "tone failed: ${e.message}")
         } finally {
-            track.release()
+            track?.release()
         }
     }
 
