@@ -70,7 +70,7 @@ private const val PANEL_HEIGHT = 1080
 private const val MAIN_TOP = 508
 private const val MAIN_TITLE = 20
 private const val MAIN_LABEL = 15
-private const val MAIN_TIME_WIDTH = 72
+private const val MAIN_TIME_WIDTH = 136 // "09:00–10:00" at 16 px
 private const val MAIN_ROW_GAP = 4
 private const val MAIN_ROW_HEIGHT = 26
 private const val MAIN_FIXED = 26 + 42 + 36 // TODAY label, TOMORROW label with its gap, footer
@@ -84,6 +84,7 @@ private const val PAGE_DAYS = 7
 private const val WEEK_TITLE = 19
 private const val WEEK_LABEL = 15
 private const val WEEK_ROW_GAP = 6
+private const val WEEK_TIME_WIDTH = 126 // "09:00–10:00" at 15 px
 private const val WEEK_DAY_GAP = 16
 
 /**
@@ -190,7 +191,12 @@ fun Modifier.swipeHorizontal(key: Any?, onSwipe: (direction: Int) -> Unit): Modi
 private const val SWIPE_PX = 140f
 
 
-private fun timeLabel(e: Event): String = if (e.allDay) "終日" else e.start.format(HHMM)
+/** Start and end when the event ends the same day; the start alone past midnight. */
+private fun timeLabel(e: Event): String = when {
+    e.allDay -> "終日"
+    e.end.isAfter(e.start) && e.end.toLocalDate() == e.start.toLocalDate() -> e.start.format(HHMM) + "–" + e.end.format(HHMM)
+    else -> e.start.format(HHMM)
+}
 
 private fun dayLabel(d: LocalDate): String =
     DAY_KANJI[d.dayOfWeek.value - 1] + " · " + DAY_SHORT[d.dayOfWeek.value - 1] + " " + d.format(MMDD)
@@ -252,7 +258,7 @@ fun AgendaShort(events: List<Event>, now: ZonedDateTime, p: Palette, modifier: M
         if (more > 0) {
             val overflowDay = if (todayRows.size > showToday.size) today else today.plusDays(1)
             Label("+$more MORE · TAP · 全部", size = MAIN_LABEL, color = p.faint, spacing = 5f,
-                modifier = Modifier.padding(top = 16.dp, start = 113.dp).pointerInput(overflowDay) { detectTapGestures(onTap = { onDay(overflowDay) }) })
+                modifier = Modifier.padding(top = 16.dp, start = (9 + 16 + MAIN_TIME_WIDTH + 16).dp).pointerInput(overflowDay) { detectTapGestures(onTap = { onDay(overflowDay) }) })
         } else {
             Label("14日 · TAP FOR 14 DAYS", size = MAIN_LABEL, color = p.faint, spacing = 5f, modifier = Modifier.padding(top = 16.dp))
         }
@@ -359,8 +365,8 @@ fun AgendaFull(
                         ) {
                             Label(dayLabel(d), size = WEEK_LABEL, color = p.dim, spacing = 6f)
                             if (rows.isEmpty()) Label("—", size = 18, color = p.faint, spacing = 2f)
-                            for (e in rows.take(cap)) EventRow(e, p, false, 816, WEEK_TITLE, 66, marker = false, gap = 16, calSize = 12)
-                            if (rows.size > cap) Label("+${rows.size - cap}", size = 14, color = p.faint, spacing = 5f, modifier = Modifier.padding(start = 82.dp))
+                            for (e in rows.take(cap)) EventRow(e, p, false, 816, WEEK_TITLE, WEEK_TIME_WIDTH, marker = false, gap = 16, calSize = 12)
+                            if (rows.size > cap) Label("+${rows.size - cap}", size = 14, color = p.faint, spacing = 5f, modifier = Modifier.padding(start = (WEEK_TIME_WIDTH + 16).dp))
                         }
                     }
                 }
@@ -398,7 +404,7 @@ fun DayView(events: List<Event>, day: LocalDate, now: ZonedDateTime, p: Palette,
             listOf(rows.take(perColumn), rows.drop(perColumn).take(perColumn)).forEachIndexed { i, part ->
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(WEEK_ROW_GAP.dp)) {
                     if (i == 0 && rows.isEmpty()) Label("—", size = 18, color = p.faint, spacing = 2f)
-                    for (e in part) EventRow(e, p, false, 816, WEEK_TITLE, 66, marker = false, gap = 16, calSize = 12)
+                    for (e in part) EventRow(e, p, false, 816, WEEK_TITLE, WEEK_TIME_WIDTH, marker = false, gap = 16, calSize = 12)
                 }
             }
         }

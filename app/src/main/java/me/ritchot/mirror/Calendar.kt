@@ -83,7 +83,10 @@ internal fun expand(text: String, cal: Cal, from: ZonedDateTime, to: ZonedDateTi
             val start: ZonedDateTime
             val end: ZonedDateTime
             if (allDay) {
-                val ld = ZonedDateTime.ofInstant(d.toInstant(), ZoneId.of("UTC")).toLocalDate()
+                // biweekly builds a date-only value at midnight in the default zone, and its
+                // iterator keeps that basis; reading it as UTC put every all-day event a day
+                // early east of Greenwich.
+                val ld = ZonedDateTime.ofInstant(d.toInstant(), ZoneId.systemDefault()).toLocalDate()
                 start = ld.atStartOfDay(zone)
                 end = start.plusDays(maxOf(1, duration.toDays()))
             } else {

@@ -38,6 +38,11 @@ android {
     packaging {
         resources.excludes += setOf("META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*", "META-INF/*.kotlin_module")
     }
+
+    testOptions {
+        // Plain JVM tests over the calendar and config logic; android.util.Log returns defaults.
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 dependencies {
@@ -49,4 +54,5 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("net.sf.biweekly:biweekly:0.6.8")
+    testImplementation("junit:junit:4.13.2")
 }
