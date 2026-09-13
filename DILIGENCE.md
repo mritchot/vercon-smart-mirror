@@ -6,4 +6,4 @@ The account of the build on my site, [fun things with my smart mirror](https://r
 
 Errors and judgment calls are mine.
 
-Code if provided as is with no guarantees.
+Code is provided as is with no guarantees.
