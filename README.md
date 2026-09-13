@@ -185,6 +185,8 @@ The building's app draws its own full-screen call activity over the mirror when 
 
 Awake, the app holds the display on. At the sleep step it releases that hold and sets the system screen timeout to ten seconds, and Android switches the panel off. On wake it restores the hold and the timeout it found. The app re-asserts that on every start.
 
+While the panel is dark the app holds a partial wake lock, so the CPU stays up and the intercom app keeps its registration; without it the board suspends and a lobby call never arrives. The Doze exemption above is what permits the lock.
+
 Without the `WRITE_SETTINGS` grant a black shroud stands in and the backlight stays on.
 
 ## DEVELOPMENT

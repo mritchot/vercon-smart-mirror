@@ -17,8 +17,16 @@ import android.view.WindowManager
  * Without it the caller falls back to a black shroud. The touch panel is a USB
  * device, so a tap on the glass wakes the display; the phone's return and a
  * lobby ring wake it through a one-second wake lock.
+ *
+ * The board suspends its CPU the moment the display is off and no wake lock is
+ * held, and a suspended CPU runs nothing: the intercom app lost its registration
+ * that way and a lobby call never reached the mirror. So the sleep step holds a
+ * partial wake lock for as long as the panel is dark, which the Doze whitelist
+ * permits; on a mains-fed board the idle CPU costs nothing.
  */
 object Sleeper {
+    private var dark: PowerManager.WakeLock? = null
+
     private const val ASLEEP_TIMEOUT_MS = 10_000 // the power service clamps shorter values to about this
     private const val DEFAULT_AWAKE_TIMEOUT_MS = 30 * 60_000
     private const val PREF_AWAKE = "screen_off_timeout_awake"
@@ -35,7 +43,8 @@ object Sleeper {
         keepScreenOn(context, false)
         return try {
             Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_OFF_TIMEOUT, ASLEEP_TIMEOUT_MS)
-            Log.i("Mirror", "sleep: display off in ${ASLEEP_TIMEOUT_MS / 1000} s")
+            holdCpu(context, true)
+            Log.i("Mirror", "sleep: display off in ${ASLEEP_TIMEOUT_MS / 1000} s, CPU held")
             true
         } catch (e: SecurityException) {
             Log.w("Mirror", "sleep: timeout refused: ${e.message}")
@@ -65,6 +74,7 @@ object Sleeper {
      */
     fun awake(context: Context) {
         keepScreenOn(context, true)
+        holdCpu(context, false)
         if (!canSleep(context)) return
         val wanted = awakeTimeout(context)
         val current = Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_OFF_TIMEOUT, wanted)
@@ -90,6 +100,18 @@ object Sleeper {
         val chosen = if (found > ASLEEP_TIMEOUT_MS) found else DEFAULT_AWAKE_TIMEOUT_MS
         prefs.edit().putInt(PREF_AWAKE, chosen).apply()
         return chosen
+    }
+
+    /** A partial wake lock for the dark hours; held until wake, released with the process if it dies. */
+    private fun holdCpu(context: Context, hold: Boolean) {
+        if (hold) {
+            if (dark?.isHeld == true) return
+            val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+            dark = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "mirror:dark").also { it.setReferenceCounted(false); it.acquire() }
+        } else {
+            dark?.let { if (it.isHeld) it.release() }
+            dark = null
+        }
     }
 
     private fun keepScreenOn(context: Context, on: Boolean) {
