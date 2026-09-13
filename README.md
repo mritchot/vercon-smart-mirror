@@ -199,13 +199,11 @@ The debug build allows plain-HTTP feeds from `10.0.2.2` only, the emulator's ali
 
 ## PRIVACY
 
-The app talks to Open-Meteo, to the two calendar addresses, and to the phone's port on the local network. Nothing else, and nothing to me.
+The app talks to Open-Meteo, to the two calendar addresses, and to the phone's port on the local network. It talks to nothing else, and nothing reaches me.
 
 ## AI DILIGENCE
 
-I built this with AI assistance. The design started in Claude Design, and Anthropic's Claude wrote most of the code under my direction. I decided how it should behave, reviewed what went in, and tested it on the glass.
-
-The app is provided as is, with no warranty. The whole of it is in this repository if you want to check any of the code yourself.
+Built with Anthropic's Claude under my direction; the design and every decision about behavior are mine. Details in [DILIGENCE.md](DILIGENCE.md).
 
 ## LICENSE
 
