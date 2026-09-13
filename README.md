@@ -1,8 +1,8 @@
 # VERCON-SMART-MIRROR
 
-An Android launcher for the Vercon intercom mirror in my rented apartment: clock, weather, two calendars, and a lobby intercom that still works.
+An Android launcher for the Vercon intercom mirror.
 
-The app replaces the mirror's stock launcher without flashing anything. Two shell commands put it in place and two take it out.
+The app replaces the mirror's stock launcher without flashing anything.
 
 Last update: 13/09/26
 
@@ -10,15 +10,15 @@ Read the story in [fun things with my smart mirror](https://ritchot.me/writing/f
 
 ## THE HARDWARE
 
-The mirror is a [Vercon Smart Intercom Mirror](https://verconsmartmirror.com/product/smart-intercom-mirror/): a Rockchip RK3568 board running Android 11, a 1920 by 1080 panel behind two-way glass, a USB touch panel, two LED strips behind the glass, a speaker, and a microphone. The building's intercom app is sideloaded beside the launcher and takes over the glass when the lobby calls.
+The mirror is a [Vercon Smart Intercom Mirror](https://verconsmartmirror.com/product/smart-intercom-mirror/): a Rockchip RK3568 board running Android 11, a 1920 by 1080 panel behind two-way glass, a USB touch panel, two LED strips behind the glass, a speaker, and a microphone. The building's intercom app is sideloaded and takes over when the lobby calls.
 
-Most of the app runs on any Android 11 or later device with a landscape 1080p screen. Three parts are specific to this unit: the lamp, which writes two PWM channels the firmware leaves open; the launcher swap, which names the Vercon packages; and the intercom watcher, which names the building's app.
+Most of the app runs on any Android 11 or later device with a landscape 1080p screen. Three parts are specific to this unit: the lamp, which writes two PWM channels for the firmware; the launcher swap, which names the Vercon packages; and the intercom watcher, which names the building's app.
 
 ## WHAT IT SHOWS
 
-The left column holds the clock with seconds, the date, the weather from [Open-Meteo](https://open-meteo.com/), and today's and tomorrow's events. The right half stays empty for the intercom's call screen. After the configured evening hour everything turns deep red.
+The left column holds the clock with seconds, the date, the weather from [Open-Meteo](https://open-meteo.com/), and today's and tomorrow's events. After the configured evening hour everything turns deep red.
 
-A tap on the events opens the next fourteen days, seven per page. A tap on a day opens that day in full. A swipe on the main screen cycles through the cities in `Weather.kt`; the clock, date, and weather follow.
+A tap on the events opens the next fourteen days, seven per page. A tap on a day opens that day in full. A swipe on the main screen cycles through the cities in `Weather.kt`.
 
 Two calendars feed the display, `PERSONAL` and `WORK`, from any iCal address. The work calendar hides itself on a weekly schedule and during a holiday.
 
@@ -38,7 +38,7 @@ The APK lands in `app/build/outputs/apk/debug/`.
 
 ### Pair and install
 
-On the mirror, tap the build number seven times, open Developer options, turn on Wireless debugging, and choose *Pair device with pairing code*. Leave that dialog open until the pairing completes.
+On the mirror, tap the build number seven times, open Developer options, turn on Wireless debugging, and choose *Pair device with pairing code*.
 
 ```
 adb pair <ip>:<pairing-port>
@@ -46,18 +46,18 @@ adb connect <ip>:<connect-port>
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Wireless debugging switches itself off after a reboot and the pairing is forgotten. Each new session after a reboot needs a fresh code.
+Wireless debugging switches itself off after a reboot and the pairing is forgotten.
 
 ### Feeds and presence
 
-The calendar addresses and the phone's address are never typed on the glass. They go in once over a broadcast that only the ADB shell can send:
+The calendar addresses and the phone's address are never typed on the glass. They go in once over a broadcast:
 
 ```
 adb shell am broadcast -a mirror.launcher.SET_FEEDS -n mirror.launcher/.FeedsReceiver \
   --es personal <https-url> --es work <https-url> --es phone <ip>
 ```
 
-Feed addresses must start with `https://`. The phone address is the reserved LAN address of the iPhone the presence check looks for. An empty value clears any of the three. The app stores them in its private preferences and never logs them.
+Feed addresses must start with `https://`. The phone address is the reserved LAN address of the iPhone the presence check looks for. The app stores them in its private preferences.
 
 ### Grants
 
@@ -81,7 +81,7 @@ The `GRANTS` row on the config panel reports the first, second, and fourth as `S
 adb shell cmd package set-home-activity mirror.launcher/.MainActivity
 ```
 
-On the Vercon unit, also disable the stock launcher and the two update services, or an update restores the stock launcher:
+On the Vercon unit, also disable the stock launcher and the two update services:
 
 ```
 adb shell pm disable-user --user 0 com.vercon.keuimirror
@@ -104,7 +104,7 @@ Uninstalling removes the app-ops and the permission with it. The Doze whitelist 
 
 ## CONFIGURATION
 
-The config panel opens from `CONFIG · 設定` at the bottom right of the fourteen-day view. Every control is a stepper or a toggle, and every change saves as it is made. Below is the reference for every row.
+The config panel opens from `CONFIG · 設定` at the bottom right of the fourteen-day view. Every control is a stepper or a toggle. Below is the reference for every row.
 
 **WORK CALENDAR HIDDEN · 仕事カレンダー非表示**
 
@@ -112,19 +112,19 @@ The config panel opens from `CONFIG · 設定` at the bottom right of the fourte
 
 **HOLIDAY · 休暇**
 
-`UNTIL` hides the work calendar through the day before the date shown. The steppers move the date by a day, `+7` by a week, and `OFF` clears it.
+`UNTIL` hides the work calendar through the day before the date shown. The steppers move the date by a day, `+7` by a week, and `OFF`.
 
 **MAIN SCREEN · メイン画面**
 
-One toggle per city other than home, which is always shown. `HOME IN` is how long a swiped-to city stays before the screen returns home, from 15 seconds to 5 minutes; `STAYS` leaves it. `SECONDS` shows or hides the seconds beside the clock.
+One toggle per city other than home. `HOME IN` is how long a swiped-to city stays before the screen returns home, from 15 seconds to 5 minutes; `STAYS` leaves it. `SECONDS` shows or hides the seconds beside the clock.
 
 **FEEDS · カレンダー**
 
-The state of each feed: event count and the time of the last good fetch, or the error and the last good fetch before it.
+The state of each feed: event count and the time of the last good fetch, or the error and the last good fetch.
 
 **SYSTEM · システム**
 
-`GRANTS` reports the three grants named above. The two lines under it list the gestures the glass does not otherwise show.
+`GRANTS` reports the three grants named above. The two lines under it list the gestures that can be used.
 
 **NIGHT RED · 夜間モード**
 
@@ -140,7 +140,7 @@ The state of each feed: event count and the time of the last good fetch, or the 
 
 **SOUND · 音**
 
-`VOLUME` sets the media, ring, call, and notification streams together, in tenths; `MUTE` at zero. `MIC` is the system microphone mute, applied to every app; with the intercom this decides whether a caller hears the room. `TEST · 音声` plays a one-second tone, then reports the peak level heard through the microphone and through the call source.
+`VOLUME` sets the media, ring, call, and notification streams together, in tenths; `MUTE` at zero. `MIC` is the system microphone mute, applied to every app. `TEST · 音声` plays a one-second tone, then reports the peak level heard through the microphone and through the call source.
 
 **PRESENCE · 在宅 · GUEST LOCK**
 
@@ -152,7 +152,7 @@ The state of each feed: event count and the time of the last good fetch, or the 
 
 **LAMP · 照明**
 
-`LAMP` switches the light behind the glass. `LEVEL` is its brightness and `WARMTH` its mix from the white strip to the warm one. `TAP` enables the triple-tap on the right side of the glass that toggles it.
+`LAMP` switches the light behind the glass. `LEVEL` is its brightness and `WARMTH` its mix from the white strip to the warm one. `TAP` enables the triple-tap toggle on the right side of the glass.
 
 **The bottom line**
 
@@ -183,7 +183,7 @@ The building's app draws its own full-screen call activity over the mirror when 
 
 ## SLEEP
 
-Awake, the app holds the display on. At the sleep step it releases that hold and sets the system screen timeout to ten seconds, and Android switches the panel off. On wake it restores the hold and the timeout it found. The app re-asserts that on every start, so a process that died asleep cannot leave the mirror on a short timeout.
+Awake, the app holds the display on. At the sleep step it releases that hold and sets the system screen timeout to ten seconds, and Android switches the panel off. On wake it restores the hold and the timeout it found. The app re-asserts that on every start.
 
 Without the `WRITE_SETTINGS` grant a black shroud stands in and the backlight stays on.
 
@@ -195,11 +195,11 @@ Unit tests cover the calendar expansion and the config windows:
 ./gradlew :app:testDebugUnitTest
 ```
 
-The debug build allows plain-HTTP feeds from `10.0.2.2` only, the emulator's alias for the host machine, so a local `python3 -m http.server` can serve test calendars to an AVD. A 1920 by 1080 AVD at 225 dpi matches the panel; one dp is one pixel in the layout.
+The debug build allows plain-HTTP feeds from `10.0.2.2` only, the emulator's alias for the host machine, so a local `python3 -m http.server` can serve test calendars to an AVD. A 1920 by 1080 AVD at 225 dpi matches the panel.
 
 ## PRIVACY
 
-The app talks to Open-Meteo, to the two calendar addresses, and to the phone's port on the local network. It talks to nothing else, and nothing reaches me.
+The app talks to Open-Meteo, to the two calendar addresses, and to the phone's port on the local network. Nothing reaches me.
 
 ## AI DILIGENCE
 
