@@ -1,4 +1,4 @@
-package me.ritchot.mirror
+package mirror.launcher
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

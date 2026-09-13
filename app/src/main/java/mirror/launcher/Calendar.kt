@@ -1,4 +1,4 @@
-package me.ritchot.mirror
+package mirror.launcher
 
 import biweekly.Biweekly
 import biweekly.util.ICalDate

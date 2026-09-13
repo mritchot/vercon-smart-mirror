@@ -1,4 +1,4 @@
-package me.ritchot.mirror
+package mirror.launcher
 
 import android.util.Log
 import androidx.compose.runtime.Composable

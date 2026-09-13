@@ -1,4 +1,4 @@
-package me.ritchot.mirror
+package mirror.launcher
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity

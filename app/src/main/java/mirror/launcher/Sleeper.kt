@@ -1,4 +1,4 @@
-package me.ritchot.mirror
+package mirror.launcher
 
 import android.app.Activity
 import android.content.Context
@@ -13,7 +13,7 @@ import android.view.WindowManager
  * seconds, and Android switches the display off by itself; on wake it restores
  * the hold and the timeout it found. Writing the timeout is the "modify system
  * settings" app-op, granted once from the shell and kept across reboots:
- *   appops set me.ritchot.mirror WRITE_SETTINGS allow
+ *   appops set mirror.launcher WRITE_SETTINGS allow
  * Without it the caller falls back to a black shroud. The touch panel is a USB
  * device, so a tap on the glass wakes the display; the phone's return and a
  * lobby ring wake it through a one-second wake lock.

@@ -1,4 +1,4 @@
-# SMART-MIRROR
+# VERCON-SMART-MIRROR
 
 An Android launcher for the Vercon intercom mirror in my rented apartment: clock, weather, two calendars, and a lobby intercom that still works.
 
@@ -53,7 +53,7 @@ Wireless debugging switches itself off after a reboot and the pairing is forgott
 The calendar addresses and the phone's address are never typed on the glass. They go in once over a broadcast that only the ADB shell can send:
 
 ```
-adb shell am broadcast -a me.ritchot.mirror.SET_FEEDS -n me.ritchot.mirror/.FeedsReceiver \
+adb shell am broadcast -a mirror.launcher.SET_FEEDS -n mirror.launcher/.FeedsReceiver \
   --es personal <https-url> --es work <https-url> --es phone <ip>
 ```
 
@@ -64,11 +64,11 @@ Feed addresses must start with `https://`. The phone address is the reserved LAN
 Five one-time grants, each from the shell. They survive reboots.
 
 ```
-adb shell appops set me.ritchot.mirror WRITE_SETTINGS allow
-adb shell appops set me.ritchot.mirror GET_USAGE_STATS allow
-adb shell appops set me.ritchot.mirror SYSTEM_ALERT_WINDOW allow
-adb shell pm grant me.ritchot.mirror android.permission.RECORD_AUDIO
-adb shell dumpsys deviceidle whitelist +me.ritchot.mirror
+adb shell appops set mirror.launcher WRITE_SETTINGS allow
+adb shell appops set mirror.launcher GET_USAGE_STATS allow
+adb shell appops set mirror.launcher SYSTEM_ALERT_WINDOW allow
+adb shell pm grant mirror.launcher android.permission.RECORD_AUDIO
+adb shell dumpsys deviceidle whitelist +mirror.launcher
 ```
 
 `WRITE_SETTINGS` lets the app switch the display off at the sleep step. `GET_USAGE_STATS` lets the intercom watcher see which app is in front. `SYSTEM_ALERT_WINDOW` lets the watcher bring the mirror back and draws the hot spot. `RECORD_AUDIO` is for the microphone test on the config panel. The Doze whitelist keeps the network open while the display is dark.
@@ -78,7 +78,7 @@ The `GRANTS` row on the config panel reports the first, second, and fourth as `S
 ### Make it the launcher
 
 ```
-adb shell cmd package set-home-activity me.ritchot.mirror/.MainActivity
+adb shell cmd package set-home-activity mirror.launcher/.MainActivity
 ```
 
 On the Vercon unit, also disable the stock launcher and the two update services, or an update restores the stock launcher:
@@ -97,10 +97,10 @@ adb shell pm enable com.abupdate.fota_demo_iot
 adb shell pm enable android.rockchip.update.service
 adb shell cmd package set-home-activity com.vercon.keuimirror/.MainActivity
 adb shell input keyevent KEYCODE_HOME
-adb shell pm uninstall me.ritchot.mirror
+adb shell pm uninstall mirror.launcher
 ```
 
-Uninstalling removes the app-ops and the permission with it. The Doze whitelist entry comes out with `dumpsys deviceidle whitelist -me.ritchot.mirror`. The app restores the system screen timeout it found whenever it wakes; if it is removed while the display is dark, set the timeout back by hand in Settings.
+Uninstalling removes the app-ops and the permission with it. The Doze whitelist entry comes out with `dumpsys deviceidle whitelist -mirror.launcher`. The app restores the system screen timeout it found whenever it wakes; if it is removed while the display is dark, set the timeout back by hand in Settings.
 
 ## CONFIGURATION
 

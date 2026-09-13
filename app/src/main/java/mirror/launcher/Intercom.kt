@@ -1,4 +1,4 @@
-package me.ritchot.mirror
+package mirror.launcher
 
 import android.app.AppOpsManager
 import android.app.usage.UsageEvents
@@ -18,8 +18,8 @@ import kotlinx.coroutines.delay
  * been heard for the config panel's INTERCOM seconds it brings the mirror back;
  * Settings comes back after its SETTINGS minutes regardless. Either at zero
  * means never. Two one-time shell grants:
- *   appops set me.ritchot.mirror GET_USAGE_STATS allow      (what is in front)
- *   appops set me.ritchot.mirror SYSTEM_ALERT_WINDOW allow  (may start itself from the background)
+ *   appops set mirror.launcher GET_USAGE_STATS allow      (what is in front)
+ *   appops set mirror.launcher SYSTEM_ALERT_WINDOW allow  (may start itself from the background)
  */
 object Intercom {
     const val PACKAGE = "com.example.intercom"

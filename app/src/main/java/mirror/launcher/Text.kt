@@ -1,4 +1,4 @@
-package me.ritchot.mirror
+package mirror.launcher
 
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable

@@ -1,4 +1,4 @@
-package me.ritchot.mirror
+package mirror.launcher
 
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.font.Font

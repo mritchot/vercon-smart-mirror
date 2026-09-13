@@ -1,4 +1,4 @@
-package me.ritchot.mirror
+package mirror.launcher
 
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -14,8 +14,8 @@ object FeedsBus {
 /**
  * Sets the feed addresses from ADB, the one place they are ever typed:
  *
- *   adb shell am broadcast -a me.ritchot.mirror.SET_FEEDS \
- *     -n me.ritchot.mirror/.FeedsReceiver --es personal <url> --es work <url>
+ *   adb shell am broadcast -a mirror.launcher.SET_FEEDS \
+ *     -n mirror.launcher/.FeedsReceiver --es personal <url> --es work <url>
  *
  * The phone's reserved address for presence travels the same way: --es phone <ip>.
  * An empty value clears any of the three.
@@ -53,6 +53,6 @@ class FeedsReceiver : BroadcastReceiver() {
     }
 
     companion object {
-        const val ACTION = "me.ritchot.mirror.SET_FEEDS"
+        const val ACTION = "mirror.launcher.SET_FEEDS"
     }
 }

@@ -1,4 +1,4 @@
-package me.ritchot.mirror
+package mirror.launcher
 
 import android.Manifest
 import android.content.Context
@@ -21,7 +21,7 @@ import kotlin.math.sin
  * notification streams together, so the intercom rings and talks at the level
  * set on the glass. The microphone mute is the system-wide flag every app records through.
  * Recording needs RECORD_AUDIO, granted once from the shell:
- *   pm grant me.ritchot.mirror android.permission.RECORD_AUDIO
+ *   pm grant mirror.launcher android.permission.RECORD_AUDIO
  */
 object Sound {
     private val STREAMS = listOf(AudioManager.STREAM_MUSIC, AudioManager.STREAM_RING, AudioManager.STREAM_VOICE_CALL, AudioManager.STREAM_NOTIFICATION)

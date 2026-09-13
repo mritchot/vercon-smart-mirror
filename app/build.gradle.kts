@@ -5,11 +5,11 @@ plugins {
 }
 
 android {
-    namespace = "me.ritchot.mirror"
+    namespace = "mirror.launcher"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "me.ritchot.mirror"
+        applicationId = "mirror.launcher"
         minSdk = 30
         targetSdk = 34
         versionCode = 1
