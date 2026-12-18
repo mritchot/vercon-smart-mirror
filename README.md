@@ -205,7 +205,7 @@ The app talks to Open-Meteo, to the two calendar addresses, and to the phone's p
 
 ## AI DILIGENCE
 
-Built with Anthropic's Claude under my direction; the design and every decision about behavior are mine. Details in [DILIGENCE.md](DILIGENCE.md).
+Built with an AI coding agent under my direction; the design and every decision about behavior are mine. Details in [DILIGENCE.md](DILIGENCE.md).
 
 ## LICENSE
 
