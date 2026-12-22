@@ -20,9 +20,8 @@ TAIL = "</x-dc>\n</body>\n</html>\n"
 DAY = dict(hi="#efe9da", fg="#d9d2c0", dim="rgba(217,210,192,0.62)", faint="rgba(217,210,192,0.40)", rule="rgba(217,210,192,0.22)", box="rgba(217,210,192,0.55)")
 NIGHT = dict(hi="#b5462f", fg="#9a3c29", dim="rgba(181,70,47,0.55)", faint="rgba(181,70,47,0.40)", rule="rgba(181,70,47,0.22)", box="rgba(181,70,47,0.55)")
 
-def root(inner, cls=""):
-    c = f' class="{cls}"' if cls else ""
-    return (f'<div{c} style="position: relative; width: 1920px; height: 1080px; background: #000000; '
+def root(inner):
+    return (f'<div style="position: relative; width: 1920px; height: 1080px; background: #000000; '
             f"font-family: 'IBM Plex Mono', ui-monospace, monospace; overflow: hidden; box-sizing: border-box;\">\n{inner}</div>\n")
 
 def clock(P, t, size=176, cls=""):
