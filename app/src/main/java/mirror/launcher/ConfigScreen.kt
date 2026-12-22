@@ -162,7 +162,7 @@ fun ConfigScreen(
                     "${cfg.awayMinutes} MIN", { onChange(cfg.copy(awayMinutes = (cfg.awayMinutes - 1).coerceIn(1, 30))) }, { onChange(cfg.copy(awayMinutes = (cfg.awayMinutes + 1).coerceIn(1, 30))) })
                 LockRow(cfg, p, onChange)
                 Section("BACK TO THE MIRROR · 戻る", p)
-                StepperRow("INTERCOM", p,
+                if (Intercom.configured) StepperRow("INTERCOM", p,
                     secondsLabel(cfg.intercomQuietSec, "OFF"), { onChange(cfg.copy(intercomQuietSec = stepLadder(QUIET_LADDER, cfg.intercomQuietSec, -1))) }, { onChange(cfg.copy(intercomQuietSec = stepLadder(QUIET_LADDER, cfg.intercomQuietSec, 1))) })
                 StepperRow("SETTINGS", p,
                     minutesLabel(cfg.settingsReturnMin), { onChange(cfg.copy(settingsReturnMin = (cfg.settingsReturnMin - 1).coerceIn(0, 10))) }, { onChange(cfg.copy(settingsReturnMin = (cfg.settingsReturnMin + 1).coerceIn(0, 10))) })
@@ -180,7 +180,7 @@ fun ConfigScreen(
         Row(Modifier.align(Alignment.BottomStart).offset(y = (-56).dp), horizontalArrangement = Arrangement.spacedBy(48.dp), verticalAlignment = Alignment.CenterVertically) {
             Action("REFRESH · 更新", p, onRefresh)
             if (importResult != null) Label(importResult, size = 20, color = p.faint, spacing = 4f)
-            Action("INTERCOM · インターホン", p, onIntercom)
+            if (Intercom.configured) Action("INTERCOM · インターホン", p, onIntercom)
             Action("SETTINGS · 設定", p, onSettings)
         }
         Action("BACK · 戻る", p, onBack, Modifier.align(Alignment.BottomEnd).offset(y = (-56).dp))

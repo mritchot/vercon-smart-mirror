@@ -1,8 +1,17 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+// The package id of the intercom app is not in the repo. It goes into local.properties as
+// intercomPackage; without it the app builds with the intercom features left out.
+val intercomPackage: String = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}.getProperty("intercomPackage", "").trim()
 
 android {
     namespace = "mirror.launcher"
@@ -14,6 +23,9 @@ android {
         targetSdk = 34
         versionCode = 1
         versionName = "0.1.0"
+        buildConfigField("String", "INTERCOM_PACKAGE", "\"$intercomPackage\"")
+        // The manifest may not hold an empty name, so without an intercom app it asks for this one.
+        manifestPlaceholders["intercomPackage"] = intercomPackage.ifEmpty { "mirror.launcher" }
     }
 
     buildTypes {
@@ -33,6 +45,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     packaging {

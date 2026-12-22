@@ -39,9 +39,9 @@ object Apps {
  * A faint mark at the middle of the top edge that exists only while another app
  * is in front of the mirror. Holding it for the config panel's TOP EDGE seconds
  * opens a strip with HOME, INTERCOM, and SETTINGS, the way off any screen the
- * panel has no button for. SETTINGS is left out while the mirror is locked or idle,
- * because Android's settings can stop this app. Needs the overlay app-op the intercom
- * watcher already uses.
+ * panel has no button for. INTERCOM needs an intercom app. SETTINGS is left out while
+ * the mirror is locked or idle, because Android's settings can stop this app. Needs the
+ * overlay app-op the intercom watcher already uses.
  */
 // The overlay view is built on the application context and removed in hide(), so it cannot outlive the process.
 @SuppressLint("StaticFieldLeak")
@@ -138,7 +138,7 @@ object HotCorner {
             row.addView(t, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, BANNER_PX))
         }
         button("HOME · 戻る") { Apps.home(app) }
-        button("INTERCOM · インターホン") { Apps.intercom(app) }
+        if (Intercom.configured) button("INTERCOM · インターホン") { Apps.intercom(app) }
         if (!Foreground.idle) button("SETTINGS · 設定") { if (!Foreground.idle) Apps.settings(app) }
         root.addView(row, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, BANNER_PX))
         resize(root, wm, WindowManager.LayoutParams.MATCH_PARENT, BANNER_PX)

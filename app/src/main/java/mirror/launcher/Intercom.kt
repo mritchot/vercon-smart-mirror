@@ -22,7 +22,9 @@ import kotlinx.coroutines.delay
  *   appops set mirror.launcher SYSTEM_ALERT_WINDOW allow  (may start itself from the background)
  */
 object Intercom {
-    const val PACKAGE = "com.example.intercom"
+    /** The intercom app's package id, from the build (see app/build.gradle.kts); empty when there is none. */
+    const val PACKAGE = BuildConfig.INTERCOM_PACKAGE
+    val configured = PACKAGE.isNotEmpty()
     private const val SETTINGS = "com.android.settings"
     private const val POLL_MS = 3_000L
     private const val LOG_MS = 15_000L
