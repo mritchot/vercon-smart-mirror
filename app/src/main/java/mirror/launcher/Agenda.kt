@@ -142,7 +142,8 @@ fun rememberCalendar(context: Context, store: ConfigStore, refreshKey: Int, netw
                     status.add(FeedStatus(cal, true, ZonedDateTime.now(), got.size, null))
                 } catch (e: CancellationException) {
                     throw e
-                } catch (e: Exception) {
+                } catch (e: Throwable) {
+                    // An Error too: a feed can run the heap out, and the library raises one on a date out of range.
                     anyFailed = true
                     Log.w("Mirror", "feed ${cal.name} failed: ${e.javaClass.simpleName}")
                     val previous = state.value.status.firstOrNull { it.cal == cal }

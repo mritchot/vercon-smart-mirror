@@ -1,11 +1,23 @@
 package mirror.launcher
 
-import biweekly.Biweekly
+import android.util.Log
 import biweekly.ICalendar
+import biweekly.component.ICalComponent
+import biweekly.component.VEvent
+import biweekly.component.VTimezone
+import biweekly.io.ICalTimeZone
+import biweekly.io.text.ICalReader
 import biweekly.property.DateStart
+import biweekly.property.ExceptionRule
+import biweekly.property.RecurrenceProperty
+import biweekly.property.RecurrenceRule
+import biweekly.util.Frequency
 import biweekly.util.ICalDate
+import biweekly.util.Recurrence
+import biweekly.util.com.google.ical.compat.javautil.DateIterator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.time.Duration
@@ -26,6 +38,16 @@ data class Event(
 
 class FeedStatus(val cal: Cal, val configured: Boolean, val lastOk: ZonedDateTime?, val count: Int, val error: String?)
 
+// What a feed may ask for. A series over its limits is cut off there; a feed over its own is an error.
+private const val INTERVAL_MAX = 10_000
+private const val ZONE_RULES = 1_000 // in all its time zones together, which need two each
+private const val SERIES_SKIPPED = 50_000 // steps before the window; a daily series takes 137 years
+private const val SERIES_SHOWN = 2_000
+private const val SERIES_MS = 5_000L
+private const val FEED_SHOWN = 5_000
+private const val FEED_MS = 60_000L
+private const val TITLE_MAX = 200 // characters, more than any row holds
+
 /**
  * Downloads one iCal feed and expands it into events between [from] and [to].
  * Recurring series are iterated; overridden occurrences (RECURRENCE-ID) replace
@@ -45,9 +67,13 @@ suspend fun fetchEvents(url: String, cal: Cal, from: ZonedDateTime, to: ZonedDat
     return withContext(Dispatchers.Default) { expand(text, cal, from, to) }
 }
 
-internal fun expand(text: String, cal: Cal, from: ZonedDateTime, to: ZonedDateTime): List<Event> {
+internal fun expand(
+    text: String, cal: Cal, from: ZonedDateTime, to: ZonedDateTime, feedMs: Long = FEED_MS, seriesMs: Long = SERIES_MS,
+): List<Event> {
+    val began = System.nanoTime()
+    val checkTime = { if (System.nanoTime() - began > feedMs * 1_000_000) throw IOException("the calendar takes too long to expand") }
     // A 200 that is not a calendar (a captive portal, an interstitial) must not read as an empty feed.
-    val ical = Biweekly.parse(text).first() ?: throw IllegalStateException("no calendar in the response")
+    val ical = FeedReader(text, checkTime).use { it.readNext() } ?: throw IllegalStateException("no calendar in the response")
     val zone: ZoneId = from.zone
     val overrides = HashSet<String>()
     for (e in ical.events) {
@@ -61,7 +87,7 @@ internal fun expand(text: String, cal: Cal, from: ZonedDateTime, to: ZonedDateTi
         val startProp = e.dateStart ?: continue
         val startVal: ICalDate = startProp.value ?: continue
         val allDay = !startVal.hasTime()
-        val summary = e.summary?.value?.trim().orEmpty().ifEmpty { "(untitled)" }
+        val summary = e.summary?.value?.trim().orEmpty().ifEmpty { "(untitled)" }.take(TITLE_MAX)
         val uid = e.uid?.value
         val duration: Duration = run {
             val endVal = e.dateEnd?.value
@@ -73,13 +99,10 @@ internal fun expand(text: String, cal: Cal, from: ZonedDateTime, to: ZonedDateTi
             }
         }
         val isOverride = e.recurrenceId != null
-        val iterator = e.getDateIterator(seriesZone(ical, startProp))
+        checkTime()
         // Skip ahead, keeping long events that started before the window.
-        iterator.advanceTo(Date(fromDate.time - duration.toMillis()))
-        var guard = 0
-        while (iterator.hasNext() && guard++ < 2000) {
-            val d = iterator.next()
-            if (d.time > to.toInstant().toEpochMilli()) break
+        val first = Date(fromDate.time - duration.toMillis())
+        for (d in dates(e, startVal, seriesZone(ical, startProp), first, Date.from(to.toInstant()), seriesMs)) {
             if (!isOverride && uid != null && overrides.contains(uid + "@" + d.time)) continue
             val start: ZonedDateTime
             val end: ZonedDateTime
@@ -95,6 +118,7 @@ internal fun expand(text: String, cal: Cal, from: ZonedDateTime, to: ZonedDateTi
                 end = start.plus(duration)
             }
             if (end.isBefore(from) || !start.isBefore(to)) continue
+            if (out.size == FEED_SHOWN) throw IOException("too many events in the calendar")
             out.add(Event(start, end, summary, allDay, cal))
         }
     }
@@ -108,3 +132,83 @@ internal fun expand(text: String, cal: Cal, from: ZonedDateTime, to: ZonedDateTi
 private fun seriesZone(ical: ICalendar, start: DateStart): TimeZone =
     ical.timezoneInfo.getTimezone(start)?.timeZone
         ?: if (start.value.rawComponents?.isUtc == true) TimeZone.getTimeZone("UTC") else TimeZone.getDefault()
+
+/**
+ * Reads a feed without the rules that repeat every minute or second; such an event shows once.
+ * The library steps through a rule date by date, and for a time zone it does so while it reads.
+ */
+private class FeedReader(text: String, private val checkTime: () -> Unit) : ICalReader(text) {
+    override fun _readNext(): ICalendar? = super._readNext()?.also { ical ->
+        for (e in ical.events) refuseRules(e, ::tooMuch)
+        val zones = ical.removeComponents(VTimezone::class.java).associateBy { it.timezoneId?.value }
+        val changes = zones.values.flatMap { it.standardTimes + it.daylightSavingsTime }
+        // A single date takes the library through every rule of its zone, and nothing can stop it there.
+        val rules = changes.sumOf { it.getProperties(RecurrenceRule::class.java).size }
+        if (rules > ZONE_RULES) throw IOException("too many time zone rules in the calendar")
+        for (change in changes) {
+            // Not meant for a clock change; one that excludes every date would keep the library looking for good.
+            change.removeProperties(ExceptionRule::class.java)
+            // A clock change comes once a year, so its rule names at most one month, one weekday, and
+            // one time, and of the days of a month or a year the seven that the weekday can fall on.
+            refuseRules(change) { r ->
+                tooMuch(r) || r.frequency != Frequency.YEARLY || r.byMonthDay.size > 7 || r.byYearDay.size > 7 ||
+                    listOf(r.byMonth, r.byWeekNo, r.byDay, r.byHour, r.byMinute, r.bySecond).any { it.size > 1 }
+            }
+        }
+        // The library asks here for a zone that is no longer in the feed, without the slash
+        // that a name may start with.
+        val known = globalTimezoneIdResolver
+        setGlobalTimezoneIdResolver { id -> (zones[id] ?: zones["/$id"])?.let { FeedZone(it, checkTime) } ?: known.resolve(id) }
+    }
+
+    private fun refuseRules(component: ICalComponent, refused: (Recurrence) -> Boolean) {
+        val rules = component.getProperties(RecurrenceRule::class.java) + component.getProperties(ExceptionRule::class.java)
+        for (rule in rules.filter { refused(it.value) }) {
+            component.removeProperty(rule)
+            Log.w("Mirror", "calendar: a rule that asks for too much is left out")
+        }
+    }
+
+    /** Every minute or second, by the frequency or by the times listed. The library also counts through a whole interval. */
+    private fun tooMuch(r: Recurrence): Boolean =
+        r.frequency == Frequency.SECONDLY || r.frequency == Frequency.MINUTELY ||
+            maxOf(1, r.byMinute.size) * maxOf(1, r.bySecond.size) >= 60 || (r.interval ?: 1) > INTERVAL_MAX
+}
+
+/**
+ * A time zone as the feed defines it. [checkTime] runs for every date in it, while the library reads
+ * the feed and while it repeats a series.
+ */
+private class FeedZone(zone: VTimezone, private val checkTime: () -> Unit) : ICalTimeZone(zone) {
+    override fun inDaylightTime(date: Date): Boolean {
+        checkTime()
+        return super.inDaylightTime(date)
+    }
+}
+
+/** The dates of one event from [first] to [last]: its start, or its series without the excluded dates. */
+private fun dates(e: VEvent, start: ICalDate, zone: TimeZone, first: Date, last: Date, maxMs: Long): List<Date> {
+    val began = System.nanoTime()
+    fun walk(dates: DateIterator, rules: List<RecurrenceProperty>): List<Date> {
+        // The library jumps ahead in a plain rule. One with a count or a set position it
+        // steps through from the start, so those steps are taken, and counted, here.
+        if (first.after(start) && rules.all { it.value.count == null && it.value.bySetPos.isEmpty() }) dates.advanceTo(first)
+        val shown = ArrayList<Date>()
+        var skipped = 0
+        while (shown.size < SERIES_SHOWN && dates.hasNext()) {
+            val d = dates.next()
+            if (d.after(last)) break
+            if (!d.before(first)) shown.add(d) else skipped++
+            if (skipped == SERIES_SKIPPED || System.nanoTime() - began > maxMs * 1_000_000) {
+                Log.w("Mirror", "calendar: a series that takes too long is cut off")
+                break
+            }
+        }
+        return shown
+    }
+    // Exception rules are walked on their own. Left in the event, one that excludes every
+    // date would keep the library looking for the next date for good.
+    val exceptions = e.removeProperties(ExceptionRule::class.java)
+    val excluded = exceptions.flatMapTo(HashSet()) { walk(it.getDateIterator(start, zone), listOf(it)) }
+    return walk(e.getDateIterator(zone), e.getProperties(RecurrenceRule::class.java)).filter { it !in excluded }
+}

@@ -2,9 +2,11 @@ package mirror.launcher
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.io.IOException
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.TimeZone
@@ -78,6 +80,11 @@ class CalendarTest {
         return expand(ical(*parts), Cal.WORK, first, first.plusDays(14)).map { "${it.start.dayOfWeek} ${it.start.format(HHMM)} ${it.summary}" }
     }
 
+    /** Toronto's time zone as a feed may define it, under a name of its own. */
+    private val eastern = "BEGIN:VTIMEZONE\r\nTZID:Eastern Standard Time\r\n" +
+        "BEGIN:STANDARD\r\nDTSTART:16010101T020000\r\nTZOFFSETFROM:-0400\r\nTZOFFSETTO:-0500\r\nRRULE:FREQ=YEARLY;BYDAY=1SU;BYMONTH=11\r\nEND:STANDARD\r\n" +
+        "BEGIN:DAYLIGHT\r\nDTSTART:16010101T020000\r\nTZOFFSETFROM:-0500\r\nTZOFFSETTO:-0400\r\nRRULE:FREQ=YEARLY;BYDAY=2SU;BYMONTH=3\r\nEND:DAYLIGHT\r\nEND:VTIMEZONE\r\n"
+
     private fun weekly(start: String, rule: String = "FREQ=WEEKLY") =
         "BEGIN:VEVENT\r\nUID:z\r\nDTSTAMP:20260901T000000Z\r\nDTSTART$start\r\nDURATION:PT1H\r\nRRULE:$rule\r\nSUMMARY:Call\r\nEND:VEVENT\r\n"
 
@@ -85,10 +92,6 @@ class CalendarTest {
     fun seriesKeepsItsHourAcrossAClockChange() {
         val expected = listOf("MONDAY 21:00 Call", "MONDAY 22:00 Call")
         assertEquals(expected, starts(weekly(";TZID=America/Toronto:20260907T090000")))
-        // The same series through a zone that the feed defines itself.
-        val eastern = "BEGIN:VTIMEZONE\r\nTZID:Eastern Standard Time\r\n" +
-            "BEGIN:STANDARD\r\nDTSTART:16010101T020000\r\nTZOFFSETFROM:-0400\r\nTZOFFSETTO:-0500\r\nRRULE:FREQ=YEARLY;BYDAY=1SU;BYMONTH=11\r\nEND:STANDARD\r\n" +
-            "BEGIN:DAYLIGHT\r\nDTSTART:16010101T020000\r\nTZOFFSETFROM:-0500\r\nTZOFFSETTO:-0400\r\nRRULE:FREQ=YEARLY;BYDAY=2SU;BYMONTH=3\r\nEND:DAYLIGHT\r\nEND:VTIMEZONE\r\n"
         assertEquals(expected, starts(eastern, weekly(";TZID=Eastern Standard Time:20260907T090000")))
     }
 
@@ -111,5 +114,65 @@ class CalendarTest {
         val moved = "BEGIN:VEVENT\r\nUID:z\r\nDTSTAMP:20260901T000000Z\r\nRECURRENCE-ID;TZID=America/Toronto:20261102T210000\r\nDTSTART;TZID=America/Toronto:20261102T180000\r\nDURATION:PT1H\r\nSUMMARY:Call (moved)\r\nEND:VEVENT\r\n"
         val rows = starts(weekly(";TZID=America/Toronto:20260907T210000", "FREQ=WEEKLY;BYDAY=MO"), moved)
         assertEquals(listOf("TUESDAY 09:00 Call", "TUESDAY 07:00 Call (moved)"), rows)
+    }
+
+    @Test(timeout = 20_000)
+    fun ruleThatRepeatsEveryMinuteOrSecondIsRefused() {
+        val once = listOf("MONDAY 09:00 Call")
+        val lists = "BYHOUR=${(0..23).joinToString(",")};BYMINUTE=${(0..59).joinToString(",")}"
+        for (rule in listOf("FREQ=SECONDLY", "FREQ=SECONDLY;COUNT=2000000000", "FREQ=MINUTELY", "FREQ=DAILY;$lists", "FREQ=HOURLY;INTERVAL=2147483647;BYHOUR=1")) {
+            assertEquals(rule, once, starts(weekly(":20261026T090000", rule)))
+            assertEquals("$rule from 1990", emptyList<String>(), starts(weekly(":19900101T090000", rule)))
+        }
+        // The library steps through the rules of a time zone while it reads the feed.
+        val zone = "BEGIN:VTIMEZONE\r\nTZID:Odd\r\nBEGIN:STANDARD\r\nDTSTART:19700101T000000\r\nTZOFFSETFROM:+0800\r\nTZOFFSETTO:+0800\r\nRRULE:FREQ=SECONDLY\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\n"
+        assertEquals(once + once, starts(zone, weekly(";TZID=Odd:20261026T090000")))
+    }
+
+    @Test(timeout = 20_000)
+    fun clockChangeKeepsOnlyARuleForOnceAYear() {
+        // Summer time starts by the rule. Without it, the one change to standard time in 2000 is the last.
+        fun call(rule: String) = starts(
+            "BEGIN:VTIMEZONE\r\nTZID:Odd\r\nBEGIN:DAYLIGHT\r\nDTSTART:19990101T000000\r\nTZOFFSETFROM:+0800\r\nTZOFFSETTO:+0900\r\nRRULE:FREQ=YEARLY$rule\r\nEND:DAYLIGHT\r\n" +
+                "BEGIN:STANDARD\r\nDTSTART:20000101T000000\r\nTZOFFSETFROM:+0900\r\nTZOFFSETTO:+0800\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\n",
+            weekly(";TZID=Odd:20261026T090000", "FREQ=YEARLY"),
+        )
+        for (rule in listOf(";BYDAY=MO,TU,WE,TH,FR,SA,SU", ";BYMONTHDAY=1,2,3,4,5,6,7,8", ";BYYEARDAY=1,2,3,4,5,6,7,8", ";BYWEEKNO=1,2", ";BYMONTH=1,2")) {
+            assertEquals(rule, listOf("MONDAY 09:00 Call"), call(rule))
+        }
+        val march = listOf(";BYMONTH=3;BYDAY=2SU", ";BYMONTH=3;BYDAY=SU;BYMONTHDAY=8,9,10,11,12,13,14", ";BYDAY=SU;BYYEARDAY=67,68,69,70,71,72,73")
+        for (rule in march + listOf("", "\r\nEXRULE:FREQ=YEARLY")) {
+            assertEquals(rule, listOf("MONDAY 08:00 Call"), call(rule))
+        }
+    }
+
+    @Test(timeout = 20_000)
+    fun longSeriesIsCutOffWithoutTheRestOfTheFeed() {
+        assertEquals(14, starts(weekly(":19900101T090000", "FREQ=DAILY;COUNT=20000")).size)
+        val other = timed("o", "20260914T183000", "20260914T200000", "Dinner")
+        val counted = ical(weekly(":19700101T090000", "FREQ=HOURLY;COUNT=999999999"), other)
+        assertEquals(listOf("Dinner"), expand(counted, Cal.WORK, from, to).map { it.summary })
+        // Every date of this one costs the library a month of minutes.
+        val slow = "FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR,SA,SU;BYHOUR=${(0..23).joinToString(",")};BYMINUTE=${(0..58).joinToString(",")};BYSETPOS=-1"
+        assertEquals(listOf("Dinner"), expand(ical(weekly(":00010101T090000", slow), other), Cal.WORK, from, to, seriesMs = 100).map { it.summary })
+    }
+
+    @Test(timeout = 20_000)
+    fun exceptionRuleLeavesOutItsDates() {
+        fun without(rule: String) = starts(weekly(":20260907T090000", "FREQ=DAILY").replace("SUMMARY", "EXRULE:$rule\r\nSUMMARY"))
+        assertEquals(listOf("SATURDAY 09:00 Call", "SUNDAY 09:00 Call"), without("FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR").take(2))
+        assertEquals(emptyList<String>(), without("FREQ=DAILY"))
+    }
+
+    @Test
+    fun feedThatAsksForTooMuchIsAnError() {
+        val hourly = weekly(":20260907T090000", "FREQ=HOURLY;BYMINUTE=0,5,10,15,20")
+        assertThrows(IOException::class.java) { starts(hourly, hourly, hourly, hourly) }
+        assertThrows(IOException::class.java) { expand(ical(hourly), Cal.WORK, from, to, feedMs = 0) }
+        // This one has no start, so its time runs out while the feed is read.
+        val unstarted = "BEGIN:VEVENT\r\nUID:u\r\nDTEND;TZID=Eastern Standard Time:20260914T090000\r\nEND:VEVENT\r\n"
+        assertThrows(IOException::class.java) { expand(ical(eastern, unstarted), Cal.WORK, from, to, feedMs = 0) }
+        val rules = eastern.replace("END:STANDARD", "RRULE:FREQ=YEARLY;BYDAY=53MO\r\n".repeat(1_000) + "END:STANDARD")
+        assertThrows(IOException::class.java) { expand(ical(rules, unstarted), Cal.WORK, from, to) }
     }
 }
