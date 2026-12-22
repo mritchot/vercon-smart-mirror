@@ -378,7 +378,7 @@ fun AgendaFull(
                     for (d in part) {
                         val rows = byDay[d].orEmpty()
                         Column(
-                            Modifier.pointerInput(d) { detectTapGestures(onTap = { onDay(d) }) },
+                            Modifier.tapNotSwipe(d) { onDay(d) },
                             verticalArrangement = Arrangement.spacedBy(WEEK_ROW_GAP.dp),
                         ) {
                             Label(dayLabel(d), size = WEEK_LABEL, color = p.dim, spacing = 6f)
