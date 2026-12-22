@@ -25,6 +25,7 @@
         android:label="Mirror"
         android:icon="@drawable/ic_launcher"
         android:allowBackup="false"
+        android:largeHeap="true"
         android:supportsRtl="false"
         android:theme="@style/Theme.Mirror"
         tools:ignore="DataExtractionRules">

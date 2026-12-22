@@ -17,6 +17,8 @@ import biweekly.util.ICalDate
 import biweekly.util.Recurrence
 import biweekly.util.com.google.ical.compat.javautil.DateIterator
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -50,7 +52,7 @@ data class Event(
 class FeedStatus(val cal: Cal, val configured: Boolean, val lastOk: ZonedDateTime?, val count: Int, val error: String?)
 
 // What a feed may ask for. A series over its limits is cut off there; a feed over its own is an error.
-private const val FEED_BYTES = 5_000_000 // parsed, about twelve times as much on a heap of 128 MB
+private const val FEED_BYTES = 4_000_000 // parsed, up to forty times as much; the manifest asks for a heap of 256 MB
 private const val RULES_MAX = 5 // of a kind in one event, which needs one; the library takes them all in one go
 private const val INTERVAL_MAX = 10_000
 private const val ZONE_RULES = 500 // in all its time zones together, which need two each
@@ -61,6 +63,8 @@ private const val SERIES_MS = 5_000L
 private const val FEED_SHOWN = 5_000
 private const val FEED_MS = 60_000L
 private const val TITLE_MAX = 200 // characters, more than any row holds
+
+private val expanding = Mutex()
 
 /**
  * Downloads one iCal feed and expands it into events between [from] and [to].
@@ -78,7 +82,8 @@ suspend fun fetchEvents(url: String, cal: Cal, from: ZonedDateTime, to: ZonedDat
             conn.disconnect()
         }
     }
-    return withContext(Dispatchers.Default) { expand(text, cal, from, to) }
+    // One at a time: a refresh does not stop the one before it, and two would not fit the heap.
+    return withContext(Dispatchers.Default) { expanding.withLock { expand(text, cal, from, to) } }
 }
 
 internal fun expand(
