@@ -42,6 +42,7 @@ data class Event(
 class FeedStatus(val cal: Cal, val configured: Boolean, val lastOk: ZonedDateTime?, val count: Int, val error: String?)
 
 // What a feed may ask for. A series over its limits is cut off there; a feed over its own is an error.
+private const val FEED_BYTES = 5_000_000 // parsed, about twelve times as much on a heap of 128 MB
 private const val INTERVAL_MAX = 10_000
 private const val ZONE_RULES = 1_000 // in all its time zones together, which need two each
 private const val SERIES_SKIPPED = 50_000 // steps before the window; a daily series takes 137 years
@@ -62,7 +63,7 @@ suspend fun fetchEvents(url: String, cal: Cal, from: ZonedDateTime, to: ZonedDat
         conn.connectTimeout = 15_000
         conn.readTimeout = 30_000
         try {
-            conn.inputStream.bufferedReader().readText()
+            readBody(conn.inputStream, FEED_BYTES)
         } finally {
             conn.disconnect()
         }

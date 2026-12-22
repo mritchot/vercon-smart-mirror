@@ -53,13 +53,14 @@ private fun endpoint(city: City): String = "https://api.open-meteo.com/v1/foreca
 private const val REFRESH_MS = 30L * 60_000L
 private const val RETRY_MS = 5L * 60_000L
 private const val FIRST_RETRY_MS = 30_000L
+private const val REPLY_BYTES = 64_000 // a forecast is under 1 KB
 
 suspend fun fetchWeather(city: City): Weather = withContext(Dispatchers.IO) {
     val conn = URL(endpoint(city)).openConnection() as HttpURLConnection
     conn.connectTimeout = 10_000
     conn.readTimeout = 10_000
     try {
-        val json = JSONObject(conn.inputStream.bufferedReader().readText())
+        val json = JSONObject(readBody(conn.inputStream, REPLY_BYTES))
         val current = json.getJSONObject("current")
         val daily = json.getJSONObject("daily")
         val code = WMO[current.getInt("weather_code")] ?: ("—" to "—")
@@ -91,7 +92,8 @@ fun rememberWeather(networkVersion: Int): State<Map<String, Weather>> {
                     state.value = state.value + (city.name to fetchWeather(city))
                 } catch (e: CancellationException) {
                     throw e
-                } catch (e: Exception) {
+                } catch (e: Throwable) {
+                    // An Error too: a deeply nested reply can overflow the parser's stack.
                     failed = true
                     Log.w("Mirror", "weather ${city.name} failed: ${e.javaClass.simpleName}: ${e.message}")
                 }
