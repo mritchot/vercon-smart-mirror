@@ -1,7 +1,10 @@
 package mirror.launcher
 
 import android.Manifest
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.AudioFormat
@@ -54,6 +57,15 @@ object Sound {
             am.isMicrophoneMute = muted
             Log.i("Mirror", "mic: ${if (muted) "off" else "on"}")
         }
+    }
+
+    /** Mutes again as soon as another app lifts the mute, until the caller unregisters the receiver. */
+    fun keepMuted(context: Context): BroadcastReceiver {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, intent: Intent) = applyMic(context, true)
+        }
+        context.registerReceiver(receiver, IntentFilter(AudioManager.ACTION_MICROPHONE_MUTE_CHANGED))
+        return receiver
     }
 
     /** The plain microphone source and the one call apps record through. */

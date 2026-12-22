@@ -177,10 +177,15 @@ fun MirrorScreen() {
         }
     }
     val currentRightTap by rememberUpdatedState(rightTap)
-    // Sound settings apply at start and on change. The mute is re-asserted every
-    // minute so a call app that switches the microphone back on does not keep it
-    // on. ON is applied once and then left alone, so a mute made inside a call stands.
+    // Sound settings apply at start and on change. The mute is set again as soon as
+    // another app lifts it, and every minute in case that went unheard, so a call app
+    // cannot keep the microphone on. ON is applied once and then left alone, so a
+    // mute made inside a call stands.
     LaunchedEffect(cfg.volume) { Sound.applyVolume(context, cfg.volume) }
+    DisposableEffect(cfg.micMuted) {
+        val receiver = if (cfg.micMuted) Sound.keepMuted(context) else null
+        onDispose { receiver?.let(context::unregisterReceiver) }
+    }
     LaunchedEffect(cfg.micMuted) {
         Sound.applyMic(context, cfg.micMuted)
         while (cfg.micMuted) {
