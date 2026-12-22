@@ -22,6 +22,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
@@ -37,7 +38,13 @@ data class Event(
     val summary: String,
     val allDay: Boolean,
     val cal: Cal,
-)
+) {
+    /** Whether it takes up part of [day]. The midnight it ends at is not part of it, unless it also starts there. */
+    fun covers(day: LocalDate): Boolean {
+        val first = start.toLocalDate()
+        return day == first || day.isAfter(first) && !day.isAfter(end.minusNanos(1).toLocalDate())
+    }
+}
 
 class FeedStatus(val cal: Cal, val configured: Boolean, val lastOk: ZonedDateTime?, val count: Int, val error: String?)
 

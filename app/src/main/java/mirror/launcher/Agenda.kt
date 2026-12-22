@@ -238,10 +238,9 @@ private fun SectionLabel(text: String, p: Palette, topGap: Int = 0, size: Int = 
 @Composable
 fun AgendaShort(events: List<Event>, now: ZonedDateTime, p: Palette, modifier: Modifier, onTap: () -> Unit, onDay: (LocalDate) -> Unit) {
     val today = now.toLocalDate()
-    val tomorrowStart = today.plusDays(1).atStartOfDay(now.zone)
-    val dayAfterStart = tomorrowStart.plusDays(1)
-    val todayRows = events.filter { it.end.isAfter(now) && it.start.isBefore(tomorrowStart) }
-    val tomorrowRows = events.filter { !it.start.isBefore(tomorrowStart) && it.start.isBefore(dayAfterStart) }
+    val tomorrow = today.plusDays(1)
+    val todayRows = events.filter { it.end.isAfter(now) && it.start.isBefore(tomorrow.atStartOfDay(now.zone)) }
+    val tomorrowRows = events.filter { it.covers(tomorrow) }
     val total = todayRows.size + tomorrowRows.size
     val showToday = todayRows.take(MAIN_ROW_BUDGET)
     val showTomorrow = tomorrowRows.take(MAIN_ROW_BUDGET - showToday.size)
@@ -257,7 +256,7 @@ fun AgendaShort(events: List<Event>, now: ZonedDateTime, p: Palette, modifier: M
         if (showTomorrow.isEmpty() && more == 0) Label("—", size = 18, color = p.faint, spacing = 2f, modifier = Modifier.padding(start = 24.dp))
         for (e in showTomorrow) EventRow(e, p, false, COLUMN, MAIN_TITLE, MAIN_TIME_WIDTH, marker = true, gap = 16, calSize = 12, diamond = 9)
         if (more > 0) {
-            val overflowDay = if (todayRows.size > showToday.size) today else today.plusDays(1)
+            val overflowDay = if (todayRows.size > showToday.size) today else tomorrow
             Label("+$more MORE · TAP · 全部", size = MAIN_LABEL, color = p.faint, spacing = 5f,
                 modifier = Modifier.padding(top = 16.dp, start = (9 + 16 + MAIN_TIME_WIDTH + 16).dp).pointerInput(overflowDay) { detectTapGestures(onTap = { onDay(overflowDay) }) })
         } else {
@@ -299,17 +298,7 @@ fun AgendaFull(
     // Grouping is by event list and day, not by the clock tick that recomposes this view.
     val (days, byDay) = remember(events, today) {
         val days = (0 until 2 * PAGE_DAYS).map { today.plusDays(it.toLong()) }
-        val last = days.last()
-        val byDay = HashMap<LocalDate, MutableList<Event>>()
-        for (e in events) {
-            var d = e.start.toLocalDate()
-            val end = e.end.minusNanos(1).toLocalDate()
-            while (!d.isAfter(end)) {
-                if (!d.isBefore(today) && !d.isAfter(last)) byDay.getOrPut(d) { ArrayList() }.add(e)
-                d = d.plusDays(1)
-            }
-        }
-        days to byDay
+        days to days.associateWith { day -> events.filter { it.covers(day) } }
     }
     val boundary = nextScheduleBoundary(now, cfg)
     val hint = when {
@@ -383,10 +372,7 @@ fun AgendaFull(
 /** Every event of one day, full width, in up to two columns. Swipe for the neighbouring days. */
 @Composable
 fun DayView(events: List<Event>, day: LocalDate, now: ZonedDateTime, p: Palette, onDay: (LocalDate) -> Unit) {
-    val rows = events.filter { e ->
-        val last = e.end.minusNanos(1).toLocalDate()
-        !day.isBefore(e.start.toLocalDate()) && !day.isAfter(last)
-    }
+    val rows = events.filter { it.covers(day) }
     val relative = when (day) {
         now.toLocalDate() -> "今日 · TODAY"
         now.toLocalDate().plusDays(1) -> "明日 · TOMORROW"

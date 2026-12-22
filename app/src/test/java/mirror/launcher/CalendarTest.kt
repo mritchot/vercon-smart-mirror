@@ -184,4 +184,24 @@ class CalendarTest {
         val rules = eastern.replace("END:STANDARD", "RRULE:FREQ=YEARLY;BYDAY=53MO\r\n".repeat(1_000) + "END:STANDARD")
         assertThrows(IOException::class.java) { expand(ical(rules, unstarted), Cal.WORK, from, to) }
     }
+
+    /** The days of September 2026 on which the only event of a feed shows. */
+    private fun days(event: String): List<Int> {
+        val e = expand(ical(event), Cal.PERSONAL, from, to).single()
+        return (1..30).filter { e.covers(LocalDate.of(2026, 9, it)) }
+    }
+
+    @Test
+    fun eventShowsOnEveryDayItCovers() {
+        assertEquals("over midnight", listOf(13, 14), days(timed("n", "20260913T220000", "20260914T020000", "Party")))
+        assertEquals("up to midnight", listOf(13), days(timed("m", "20260913T220000", "20260914T000000", "Party")))
+        assertEquals("three-day trip", listOf(12, 13, 14), days(allDay("t", "20260912", "20260915", "Trip")))
+        assertEquals("whole years", (1..30).toList(), days(allDay("y", "02000101", "99990101", "Forever")))
+    }
+
+    @Test
+    fun eventWithoutALengthShowsOnItsDay() {
+        assertEquals("at midnight", listOf(14), days(timed("z", "20260914T000000", "20260914T000000", "Reminder")))
+        assertEquals("at noon", listOf(14), days(timed("z", "20260914T120000", "20260914T120000", "Reminder")))
+    }
 }
