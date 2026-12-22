@@ -185,6 +185,13 @@ class CalendarTest {
         assertThrows(IOException::class.java) { expand(ical(rules, unstarted), Cal.WORK, from, to) }
     }
 
+    @Test(timeout = 15_000)
+    fun rulesAreRefusedInOnePass() {
+        val rules = "RRULE:FREQ=DAILY;COUNT=1\r\n".repeat(20_000) + "RRULE:FREQ=DAILY;INTERVAL=20000\r\n".repeat(20_000)
+        val event = timed("r", "20260914T090000", "20260914T100000", "Call").replace("SUMMARY", rules + "SUMMARY")
+        assertEquals(listOf("Call"), expand(ical(event), Cal.WORK, from, to).map { it.summary })
+    }
+
     /** The days of September 2026 on which the only event of a feed shows. */
     private fun days(event: String): List<Int> {
         val e = expand(ical(event), Cal.PERSONAL, from, to).single()

@@ -172,11 +172,12 @@ private class FeedReader(text: String, private val checkTime: () -> Unit) : ICal
         setGlobalTimezoneIdResolver { id -> (zones[id] ?: zones["/$id"])?.let { FeedZone(it, checkTime) } ?: known.resolve(id) }
     }
 
+    /** All rules come out and the good ones go back in, because the library takes a single one out by a search through all. */
     private fun refuseRules(component: ICalComponent, refused: (Recurrence) -> Boolean) {
-        val rules = component.getProperties(RecurrenceRule::class.java) + component.getProperties(ExceptionRule::class.java)
-        for (rule in rules.filter { refused(it.value) }) {
-            component.removeProperty(rule)
-            Log.w("Mirror", "calendar: a rule that asks for too much is left out")
+        for (type in listOf(RecurrenceRule::class.java, ExceptionRule::class.java)) {
+            val (out, kept) = component.removeProperties(type).partition { refused(it.value) }
+            kept.forEach(component::addProperty)
+            if (out.isNotEmpty()) Log.w("Mirror", "calendar: rules that ask for too much are left out: ${out.size}")
         }
     }
 
