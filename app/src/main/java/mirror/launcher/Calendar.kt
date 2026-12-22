@@ -55,6 +55,7 @@ class FeedStatus(val cal: Cal, val configured: Boolean, val lastOk: ZonedDateTim
 private const val FEED_BYTES = 4_000_000 // parsed, up to forty times as much; the manifest asks for a heap of 256 MB
 private const val RULES_MAX = 5 // of a kind in one event, which needs one; the library takes them all in one go
 private const val INTERVAL_MAX = 10_000
+private const val NUMBERS_MAX = 100 // of days in one rule; a month has 31, a week 7
 private const val ZONE_RULES = 500 // in all its time zones together, which need two each
 private const val OLD_CHANGES = 100 // DAYLIGHT lines of the older vCalendar form, one for each year
 private const val SERIES_SKIPPED = 50_000 // steps before the window; a daily series takes 137 years
@@ -189,12 +190,16 @@ private class FeedReader(text: String, private val checkTime: () -> Unit) : ICal
 
     /**
      * Every minute or second, by the frequency or by the times listed. The library also counts through a
-     * whole interval, and a time that no clock shows can keep it looking for good.
+     * whole interval, and a number that no clock or calendar has can end the reading, take all the memory,
+     * or keep it looking for good.
      */
-    private fun tooMuch(r: Recurrence): Boolean =
-        r.frequency == Frequency.SECONDLY || r.frequency == Frequency.MINUTELY ||
-            maxOf(1, r.byMinute.size) * maxOf(1, r.bySecond.size) >= 60 || (r.interval ?: 1) > INTERVAL_MAX ||
-            r.byHour.any { it !in 0..23 } || r.byMinute.any { it !in 0..59 } || r.bySecond.any { it !in 0..60 }
+    private fun tooMuch(r: Recurrence): Boolean {
+        val days = r.byMonthDay + r.byYearDay + r.byWeekNo + r.bySetPos + r.byDay.map { it.num ?: 0 }
+        val lists = listOf(r.byHour to 0..23, r.byMinute to 0..59, r.bySecond to 0..60, r.byMonth to 1..12, days to -366..366)
+        return r.frequency == Frequency.SECONDLY || r.frequency == Frequency.MINUTELY || (r.interval ?: 1) > INTERVAL_MAX ||
+            lists.any { (numbers, real) -> numbers.size > NUMBERS_MAX || numbers.any { it !in real } } ||
+            maxOf(1, r.byMinute.size) * maxOf(1, r.bySecond.size) >= 60
+    }
 
     /**
      * Whether a clock change comes once a year at most, as it should: on one day, or on one weekday that

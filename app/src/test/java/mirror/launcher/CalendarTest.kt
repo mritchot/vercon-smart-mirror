@@ -155,7 +155,7 @@ class CalendarTest {
         }
         val once = listOf(
             "", ";BYMONTH=3", ";BYMONTH=3;BYDAY=2SU", ";BYMONTH=3;BYDAY=SU;BYSETPOS=2", ";BYMONTH=3;BYDAY=SU;BYMONTHDAY=8,9,10,11,12,13,14", ";BYMONTH=3;BYMONTHDAY=8",
-            ";BYDAY=SU;BYYEARDAY=67,68,69,70,71,72,73", ";BYYEARDAY=67", ";BYWEEKNO=10;BYDAY=SU", "\r\nEXRULE:FREQ=YEARLY",
+            ";BYMONTH=3;BYDAY=SU;BYMONTHDAY=26,27,28,29,30,31,32", ";BYDAY=SU;BYYEARDAY=67,68,69,70,71,72,73", ";BYYEARDAY=67", ";BYWEEKNO=10;BYDAY=SU", "\r\nEXRULE:FREQ=YEARLY",
         )
         for (rule in once) {
             assertEquals(rule, listOf("MONDAY 08:00 Call"), call(rule))
@@ -197,6 +197,16 @@ class CalendarTest {
         val rules = listOf(
             "FREQ=DAILY;BYSECOND=3,-4", "FREQ=DAILY;BYMINUTE=-1,0", "FREQ=HOURLY;BYMINUTE=-5,5", "FREQ=WEEKLY;BYHOUR=-1,1;BYSETPOS=3",
             "FREQ=MONTHLY;BYHOUR=1000,3;BYSETPOS=5",
+        )
+        for (rule in rules) assertEquals(rule, listOf("MONDAY 09:00 Call"), starts(weekly(":20261026T090000", rule)))
+    }
+
+    @Test(timeout = 20_000)
+    fun ruleWithANumberThatNoCalendarHasIsRefused() {
+        val zeros = List(65_536) { 0 }.joinToString(",")
+        val rules = listOf(
+            "FREQ=YEARLY;BYMONTH=13", "FREQ=DAILY;BYMONTH=0,10,11", "FREQ=WEEKLY;BYDAY=MO,TU;BYSETPOS=1,2,367", "FREQ=WEEKLY;BYSETPOS=-366,400000000",
+            "FREQ=DAILY;BYMINUTE=$zeros;BYSECOND=$zeros", "FREQ=DAILY;BYDAY=" + "9MO,".repeat(100) + "TU",
         )
         for (rule in rules) assertEquals(rule, listOf("MONDAY 09:00 Call"), starts(weekly(":20261026T090000", rule)))
     }
