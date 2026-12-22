@@ -1,12 +1,19 @@
 package mirror.launcher
 
 import android.util.Log
+import biweekly.ICalDataType
+import biweekly.ICalVersion
 import biweekly.ICalendar
 import biweekly.component.ICalComponent
 import biweekly.component.VEvent
 import biweekly.component.VTimezone
 import biweekly.io.ICalTimeZone
+import biweekly.io.ParseContext
+import biweekly.io.scribe.property.ExceptionRuleScribe
+import biweekly.io.scribe.property.RawPropertyScribe
+import biweekly.io.scribe.property.RecurrenceRuleScribe
 import biweekly.io.text.ICalReader
+import biweekly.parameter.ICalParameters
 import biweekly.property.DateStart
 import biweekly.property.Daylight
 import biweekly.property.ExceptionRule
@@ -53,7 +60,8 @@ data class Event(
 class FeedStatus(val cal: Cal, val configured: Boolean, val lastOk: ZonedDateTime?, val count: Int, val error: String?)
 
 // What a feed may ask for. A series over its limits is cut off there; a feed over its own is an error.
-private const val FEED_BYTES = 4_000_000 // parsed, up to forty times as much; the manifest asks for a heap of 256 MB
+private const val FEED_BYTES = 4_000_000
+private const val PARSED_BYTES = 128_000_000L // by estimate, half of the heap that the manifest asks for
 private const val RULES_MAX = 5 // of a kind in one event, which needs one; the library takes them all in one go
 private const val INTERVAL_MAX = 10_000
 private const val NUMBERS_MAX = 100 // of days in one rule; a month has 31, a week 7
@@ -94,7 +102,7 @@ internal fun expand(
     val began = System.nanoTime()
     val checkTime = { if (System.nanoTime() - began > feedMs * 1_000_000) throw IOException("the calendar takes too long to expand") }
     // A 200 that is not a calendar (a captive portal, an interstitial) must not read as an empty feed.
-    val ical = FeedReader(text, checkTime).use { it.readNext() } ?: throw IllegalStateException("no calendar in the response")
+    val ical = FeedReader(FeedText(text, checkTime)).use { it.readNext() } ?: throw IllegalStateException("no calendar in the response")
     val zone: ZoneId = from.zone
     val overrides = HashSet<String>()
     for (e in ical.events) {
@@ -154,16 +162,60 @@ private fun seriesZone(ical: ICalendar, start: DateStart): TimeZone =
     ical.timezoneInfo.getTimezone(start)?.timeZone
         ?: if (start.value.rawComponents?.isUtc == true) TimeZone.getTimeZone("UTC") else TimeZone.getDefault()
 
-/** Runs [checkTime] at the end of every line, because the library compares some lines with all the ones before. */
-private fun timed(text: String, checkTime: () -> Unit) = object : StringReader(text) {
-    override fun read(): Int = super.read().also { if (it < ' '.code) checkTime() }
+/**
+ * The text of a feed. It runs [checkTime] at the end of every line, because the library compares some
+ * lines with all the ones before, and it adds up about what the library makes of the text: twenty
+ * times its size for ordinary events, and over a hundred times for lines of a few characters.
+ */
+private class FeedText(text: String, val checkTime: () -> Unit) : StringReader(text) {
+    private var parsed = 0L
+    private var last = 0
+
+    override fun read(): Int = super.read().also {
+        when (it) {
+            '\r'.code, '\n'.code -> if (it == '\r'.code || last != '\r'.code) {
+                checkTime()
+                add(500)
+            }
+            ';'.code -> add(300)
+            ','.code -> add(100)
+        }
+        last = it
+    }
+
+    /** Adds a line with a rule. In the older form of a calendar, one line can hold many of them. */
+    fun addRule(rule: String, context: ParseContext) = add(if (context.version == ICalVersion.V1_0) 350L * rule.length else 700)
+
+    private fun add(bytes: Long) {
+        parsed += bytes
+        if (parsed > PARSED_BYTES) throw IOException("the calendar takes too much memory")
+    }
 }
 
 /**
  * Reads a feed without the rules that repeat every minute or second; such an event shows once.
  * The library steps through a rule date by date, and for a time zone it does so while it reads.
  */
-private class FeedReader(text: String, private val checkTime: () -> Unit) : ICalReader(timed(text, checkTime)) {
+private class FeedReader(text: FeedText) : ICalReader(text) {
+    private val checkTime = text.checkTime
+
+    init {
+        // Nothing here needs these lines, and the library makes a document of 10 KB of each.
+        registerScribe(RawPropertyScribe("XML"))
+        registerScribe(object : RecurrenceRuleScribe() {
+            override fun _parseText(value: String, dataType: ICalDataType?, parameters: ICalParameters, context: ParseContext): RecurrenceRule {
+                text.addRule(value, context)
+                return super._parseText(value, dataType, parameters, context)
+            }
+        })
+        registerScribe(object : ExceptionRuleScribe() {
+            override fun _parseText(value: String, dataType: ICalDataType?, parameters: ICalParameters, context: ParseContext): ExceptionRule {
+                text.addRule(value, context)
+                return super._parseText(value, dataType, parameters, context)
+            }
+        })
+    }
+
     override fun _readNext(): ICalendar? = super._readNext()?.also { ical ->
         for (e in ical.events) refuseRules(e, ::tooMuch)
         // The library builds a time zone from these only after this, and takes every event through all of them.
