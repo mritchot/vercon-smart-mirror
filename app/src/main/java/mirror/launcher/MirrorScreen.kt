@@ -55,6 +55,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -102,6 +103,7 @@ fun MirrorScreen() {
     val autoIdle = presence.configured && !presence.present
     val idle = manualIdle || autoIdle
     SideEffect { Foreground.idle = idle }
+    if (idle) CloseShade()
 
     // Display power: minutes without a touch dim the panel, then blank it. Any
     // touch, or the phone coming home, wakes it.
@@ -417,6 +419,29 @@ fun MirrorScreen() {
     }
 }
 
+/**
+ * Keeps the system's shade shut while the mirror is idle: its settings button leads past the
+ * guest lock. An open shade takes the window's focus, and closing it gives the focus back.
+ */
+@Suppress("DEPRECATION") // open to every app up to Android 11; later versions refuse it
+@Composable
+private fun CloseShade() {
+    val context = LocalContext.current
+    val focused = LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(focused) {
+        while (!focused) {
+            if (Foreground.mirror) {
+                try {
+                    context.sendBroadcast(Intent(Intent.ACTION_CLOSE_SYSTEM_DIALOGS))
+                } catch (_: SecurityException) {
+                    return@LaunchedEffect
+                }
+            }
+            delay(SHADE_MS)
+        }
+    }
+}
+
 @Composable
 private fun BoxScope.MainBlocks(
     visible: Boolean,
@@ -529,6 +554,7 @@ private const val TRIPLE_TAP_MS = 900L
 /** The guest lock wants a deliberate rest of the finger, well past the system's 400 ms long press. */
 private const val GUEST_HOLD_MS = 1_500L
 private const val RESUME_GRACE_MS = 2_000L
+private const val SHADE_MS = 500L
 private const val HOLD_SLOP_PX = 40f
 
 /**
