@@ -53,7 +53,7 @@ class FeedStatus(val cal: Cal, val configured: Boolean, val lastOk: ZonedDateTim
 private const val FEED_BYTES = 5_000_000 // parsed, about twelve times as much on a heap of 128 MB
 private const val RULES_MAX = 5 // of a kind in one event, which needs one; the library takes them all in one go
 private const val INTERVAL_MAX = 10_000
-private const val ZONE_RULES = 1_000 // in all its time zones together, which need two each
+private const val ZONE_RULES = 500 // in all its time zones together, which need two each
 private const val OLD_CHANGES = 100 // DAYLIGHT lines of the older vCalendar form, one for each year
 private const val SERIES_SKIPPED = 50_000 // steps before the window; a daily series takes 137 years
 private const val SERIES_SHOWN = 2_000
@@ -164,12 +164,7 @@ private class FeedReader(text: String, private val checkTime: () -> Unit) : ICal
         for (change in changes) {
             // Not meant for a clock change; one that excludes every date would keep the library looking for good.
             change.removeProperties(ExceptionRule::class.java)
-            // A clock change comes once a year, so its rule names at most one month, one weekday, and
-            // one time, and of the days of a month or a year the seven that the weekday can fall on.
-            refuseRules(change) { r ->
-                tooMuch(r) || r.frequency != Frequency.YEARLY || r.byMonthDay.size > 7 || r.byYearDay.size > 7 ||
-                    listOf(r.byMonth, r.byWeekNo, r.byDay, r.byHour, r.byMinute, r.bySecond).any { it.size > 1 }
-            }
+            refuseRules(change) { tooMuch(it) || !onceAYear(it) }
         }
         // The library asks here for a zone that is no longer in the feed, without the slash
         // that a name may start with.
@@ -195,6 +190,20 @@ private class FeedReader(text: String, private val checkTime: () -> Unit) : ICal
         r.frequency == Frequency.SECONDLY || r.frequency == Frequency.MINUTELY ||
             maxOf(1, r.byMinute.size) * maxOf(1, r.bySecond.size) >= 60 || (r.interval ?: 1) > INTERVAL_MAX ||
             r.byHour.any { it !in 0..23 } || r.byMinute.any { it !in 0..59 } || r.bySecond.any { it !in 0..60 }
+
+    /**
+     * Whether a clock change comes once a year at most, as it should: on one day, or on one weekday that
+     * is numbered or falls among the seven days or in the week listed. The library keeps every date.
+     */
+    private fun onceAYear(r: Recurrence): Boolean {
+        val days = r.byMonthDay.size + r.byYearDay.size
+        val weekday = r.byDay.firstOrNull()
+        return r.frequency == Frequency.YEARLY &&
+            listOf(r.byMonth, r.byWeekNo, r.byDay, r.byHour, r.byMinute, r.bySecond).all { it.size <= 1 } &&
+            (r.byMonthDay.isEmpty() || r.byMonth.isNotEmpty()) &&
+            if (weekday == null) days <= 1 && r.byWeekNo.isEmpty()
+            else days <= 7 && (weekday.num != null || days > 0 || r.byWeekNo.isNotEmpty() || r.bySetPos.size == 1)
+    }
 }
 
 /**

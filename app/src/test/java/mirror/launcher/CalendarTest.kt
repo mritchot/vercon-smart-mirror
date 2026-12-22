@@ -146,11 +146,18 @@ class CalendarTest {
                 "BEGIN:STANDARD\r\nDTSTART:20000101T000000\r\nTZOFFSETFROM:+0900\r\nTZOFFSETTO:+0800\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\n",
             weekly(";TZID=Odd:20261026T090000", "FREQ=YEARLY"),
         )
-        for (rule in listOf(";BYDAY=MO,TU,WE,TH,FR,SA,SU", ";BYMONTHDAY=1,2,3,4,5,6,7,8", ";BYYEARDAY=1,2,3,4,5,6,7,8", ";BYWEEKNO=1,2", ";BYMONTH=1,2")) {
+        val often = listOf(
+            ";BYDAY=MO,TU,WE,TH,FR,SA,SU", ";BYDAY=SU", ";BYMONTH=3;BYDAY=SU", ";BYMONTHDAY=8", ";BYDAY=SU;BYMONTHDAY=1,2,3,4,5,6,7",
+            ";BYMONTH=3;BYMONTHDAY=1,2", ";BYYEARDAY=1,2", ";BYMONTH=3;BYDAY=SU;BYMONTHDAY=1,2,3,4,5,6,7,8", ";BYWEEKNO=1", ";BYWEEKNO=1,2;BYDAY=SU", ";BYMONTH=1,2",
+        )
+        for (rule in often) {
             assertEquals(rule, listOf("MONDAY 09:00 Call"), call(rule))
         }
-        val march = listOf(";BYMONTH=3;BYDAY=2SU", ";BYMONTH=3;BYDAY=SU;BYMONTHDAY=8,9,10,11,12,13,14", ";BYDAY=SU;BYYEARDAY=67,68,69,70,71,72,73")
-        for (rule in march + listOf("", "\r\nEXRULE:FREQ=YEARLY")) {
+        val once = listOf(
+            "", ";BYMONTH=3", ";BYMONTH=3;BYDAY=2SU", ";BYMONTH=3;BYDAY=SU;BYSETPOS=2", ";BYMONTH=3;BYDAY=SU;BYMONTHDAY=8,9,10,11,12,13,14", ";BYMONTH=3;BYMONTHDAY=8",
+            ";BYDAY=SU;BYYEARDAY=67,68,69,70,71,72,73", ";BYYEARDAY=67", ";BYWEEKNO=10;BYDAY=SU", "\r\nEXRULE:FREQ=YEARLY",
+        )
+        for (rule in once) {
             assertEquals(rule, listOf("MONDAY 08:00 Call"), call(rule))
         }
     }
@@ -181,7 +188,7 @@ class CalendarTest {
         // This one has no start, so its time runs out while the feed is read.
         val unstarted = "BEGIN:VEVENT\r\nUID:u\r\nDTEND;TZID=Eastern Standard Time:20260914T090000\r\nEND:VEVENT\r\n"
         assertThrows(IOException::class.java) { expand(ical(eastern, unstarted), Cal.WORK, from, to, feedMs = 0) }
-        val rules = eastern.replace("END:STANDARD", "RRULE:FREQ=YEARLY;BYDAY=53MO\r\n".repeat(1_000) + "END:STANDARD")
+        val rules = eastern.replace("END:STANDARD", "RRULE:FREQ=YEARLY;BYDAY=53MO\r\n".repeat(500) + "END:STANDARD")
         assertThrows(IOException::class.java) { expand(ical(rules, unstarted), Cal.WORK, from, to) }
     }
 
