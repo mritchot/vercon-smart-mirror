@@ -95,7 +95,7 @@ fun MirrorScreen() {
     }
     val feedsVersion by FeedsBus.version.collectAsState()
     val phoneIp = remember(feedsVersion) { store.phoneIp() }
-    val presence by rememberPresence(if (cfg.presenceOn) phoneIp else null, cfg.awayMinutes)
+    val presence by rememberPresence(store, if (cfg.presenceOn) phoneIp else null, cfg.awayMinutes)
 
     var view by remember { mutableStateOf(View.MAIN) }
     var flash by remember { mutableStateOf<String?>(null) }
@@ -111,7 +111,7 @@ fun MirrorScreen() {
         cfg.dimMinutes > 0 && untouchedMs >= cfg.dimMinutes * 60_000L -> Screen.DIM
         else -> Screen.AWAKE
     }
-    LaunchedEffect(presence.present) { if (presence.present) lastTouch = System.currentTimeMillis() }
+    LaunchedEffect(presence.phone == Phone.AWAY) { if (presence.phone != Phone.AWAY) lastTouch = System.currentTimeMillis() }
 
     // Sleep lets the display switch itself off when the app may write the system
     // screen timeout (see Sleeper); otherwise a black shroud stands in. The tap that
@@ -227,7 +227,8 @@ fun MirrorScreen() {
     val greeting = greetingFor(now, cfg)
     val manualActive = manualMode != null && manualUntil?.isAfter(now) == true
     val mode = if (manualActive) manualMode!! else if (workHidden(now, cfg)) Mode.PERSONAL else Mode.ALL
-    val events = calendar.events.inMode(mode)
+    // Nothing private is left to draw while idle, not even in a view that is fading out.
+    val events = if (idle) emptyList() else calendar.events.inMode(mode)
     // A hold anywhere enters the guest lock, while the lock is on and the mirror
     // has been in front for a moment; the corner pattern is the only way out of
     // it. Reads state at call time: pointer handlers capture this lambda once.
@@ -240,7 +241,8 @@ fun MirrorScreen() {
         } else if (!cfg.guestLock) {
             // No hold lock; a hold while away still explains the empty glass.
             if (autoNow) flash = "USER NOT DETECTED · ユーザー未検出"
-        } else if (!manualIdle && !autoNow) {
+        } else if (!manualIdle && presence.phone != Phone.AWAY) {
+            // Also before the phone answers, because its answer would bring the calendar back.
             setLocked(true)
             view = View.MAIN
         } else if (autoNow && !manualIdle) {
@@ -311,7 +313,7 @@ fun MirrorScreen() {
                 }
             }
             if (idle) {
-                val hint = flash ?: if (autoIdle && !manualIdle) "留守 · USER AWAY" else "待機 · IDLE"
+                val hint = flash ?: if (presence.phone == Phone.AWAY && !manualIdle) "留守 · USER AWAY" else "待機 · IDLE"
                 Label(hint, size = 20, color = p.faint, spacing = 6f,
                     modifier = Modifier.align(Alignment.BottomStart).offset(96.dp, (-56).dp))
             }

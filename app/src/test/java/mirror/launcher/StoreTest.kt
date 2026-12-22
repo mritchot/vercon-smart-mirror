@@ -33,11 +33,13 @@ class StoreTest {
     private val disk = Disk()
 
     @Test
-    fun lockOutlivesTheProcess() {
+    fun lockAndAbsenceOutliveTheProcess() {
         assertFalse(ConfigStore(disk).locked())
-        ConfigStore(disk).run { setLocked(true); setFailedUnlocks(3, 7L) }
+        assertFalse(ConfigStore(disk).away())
+        ConfigStore(disk).run { setLocked(true); setAway(true); setFailedUnlocks(3, 7L) }
         with(ConfigStore(disk)) {
             assertTrue(locked())
+            assertTrue(away())
             assertEquals(3 to 7L, failedUnlocks() to failedUnlockAt())
         }
         ConfigStore(disk).setLocked(false)

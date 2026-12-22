@@ -121,6 +121,12 @@ class ConfigStore(context: Context) {
         prefs.edit().putBoolean("locked", on).commit()
     }
 
+    /** Whether the phone was away when the probes last could tell. */
+    fun away(): Boolean = prefs.getBoolean("away", false)
+    fun setAway(on: Boolean) {
+        prefs.edit().putBoolean("away", on).commit()
+    }
+
     /** Failed tries at the corner pattern, and the time of the last one. */
     fun failedUnlocks(): Int = prefs.getInt("failed_unlocks", 0)
     fun failedUnlockAt(): Long = prefs.getLong("failed_unlock_at", 0L)
