@@ -185,6 +185,15 @@ class CalendarTest {
         assertThrows(IOException::class.java) { expand(ical(rules, unstarted), Cal.WORK, from, to) }
     }
 
+    @Test(timeout = 20_000)
+    fun ruleWithATimeThatCannotBeIsRefused() {
+        val rules = listOf(
+            "FREQ=DAILY;BYSECOND=3,-4", "FREQ=DAILY;BYMINUTE=-1,0", "FREQ=HOURLY;BYMINUTE=-5,5", "FREQ=WEEKLY;BYHOUR=-1,1;BYSETPOS=3",
+            "FREQ=MONTHLY;BYHOUR=1000,3;BYSETPOS=5",
+        )
+        for (rule in rules) assertEquals(rule, listOf("MONDAY 09:00 Call"), starts(weekly(":20261026T090000", rule)))
+    }
+
     @Test(timeout = 15_000)
     fun rulesAreRefusedInOnePass() {
         val rules = "RRULE:FREQ=DAILY;COUNT=1\r\n".repeat(20_000) + "RRULE:FREQ=DAILY;INTERVAL=20000\r\n".repeat(20_000)

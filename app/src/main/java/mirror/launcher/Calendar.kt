@@ -187,10 +187,14 @@ private class FeedReader(text: String, private val checkTime: () -> Unit) : ICal
         }
     }
 
-    /** Every minute or second, by the frequency or by the times listed. The library also counts through a whole interval. */
+    /**
+     * Every minute or second, by the frequency or by the times listed. The library also counts through a
+     * whole interval, and a time that no clock shows can keep it looking for good.
+     */
     private fun tooMuch(r: Recurrence): Boolean =
         r.frequency == Frequency.SECONDLY || r.frequency == Frequency.MINUTELY ||
-            maxOf(1, r.byMinute.size) * maxOf(1, r.bySecond.size) >= 60 || (r.interval ?: 1) > INTERVAL_MAX
+            maxOf(1, r.byMinute.size) * maxOf(1, r.bySecond.size) >= 60 || (r.interval ?: 1) > INTERVAL_MAX ||
+            r.byHour.any { it !in 0..23 } || r.byMinute.any { it !in 0..59 } || r.bySecond.any { it !in 0..60 }
 }
 
 /**
