@@ -9,7 +9,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import java.time.ZonedDateTime
 
-/** One tick per second, aligned to the wall clock. Only text nodes recompose. */
+/** One tick per second, aligned to the wall clock. Every reader recomposes with it, MirrorScreen included. */
 @Composable
 fun rememberNow(): State<ZonedDateTime> {
     val now = remember { mutableStateOf(ZonedDateTime.now()) }
