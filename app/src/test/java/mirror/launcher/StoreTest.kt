@@ -36,10 +36,11 @@ class StoreTest {
     fun lockAndAbsenceOutliveTheProcess() {
         assertFalse(ConfigStore(disk).locked())
         assertFalse(ConfigStore(disk).away())
-        ConfigStore(disk).run { setLocked(true); setAway(true); setFailedUnlocks(3, 7L) }
+        ConfigStore(disk).run { setLocked(true); setAway(true); setLastSeen(5L); setFailedUnlocks(3, 7L) }
         with(ConfigStore(disk)) {
             assertTrue(locked())
             assertTrue(away())
+            assertEquals(5L, lastSeen())
             assertEquals(3 to 7L, failedUnlocks() to failedUnlockAt())
         }
         ConfigStore(disk).setLocked(false)

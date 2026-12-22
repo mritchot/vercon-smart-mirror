@@ -95,7 +95,7 @@ fun MirrorScreen() {
     }
     val feedsVersion by FeedsBus.version.collectAsState()
     val phoneIp = remember(feedsVersion) { store.phoneIp() }
-    val presence by rememberPresence(store, if (cfg.presenceOn) phoneIp else null, cfg.awayMinutes)
+    val presence by rememberPresence(store, if (cfg.presenceOn) phoneIp else null, cfg.awayMinutes) { if (cfg.guestLock) setLocked(true) }
 
     var view by remember { mutableStateOf(View.MAIN) }
     var flash by remember { mutableStateOf<String?>(null) }

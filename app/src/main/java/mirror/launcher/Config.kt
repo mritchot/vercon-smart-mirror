@@ -127,6 +127,12 @@ class ConfigStore(context: Context) {
         prefs.edit().putBoolean("away", on).commit()
     }
 
+    /** When the phone last answered, to the hour, in epoch milliseconds; null = never. */
+    fun lastSeen(): Long? = prefs.getLong("last_seen", 0L).takeIf { it > 0L }
+    fun setLastSeen(at: Long) {
+        prefs.edit().putLong("last_seen", at).commit()
+    }
+
     /** Failed tries at the corner pattern, and the time of the last one. */
     fun failedUnlocks(): Int = prefs.getInt("failed_unlocks", 0)
     fun failedUnlockAt(): Long = prefs.getLong("failed_unlock_at", 0L)

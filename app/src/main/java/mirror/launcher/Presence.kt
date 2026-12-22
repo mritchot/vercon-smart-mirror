@@ -36,6 +36,8 @@ private const val LOCKDOWN_PORT = 62078
 private const val PROBE_MS = 60_000L
 private const val UNKNOWN_PROBE_MS = 5_000L
 private const val CONNECT_TIMEOUT_MS = 3_000
+private const val LONG_ABSENCE_MS = 12L * 3_600_000L
+private const val SAVE_SEEN_MS = 3_600_000L
 
 /**
  * What the probes add up to. An answer means HOME for the away time. After that the phone is
@@ -43,7 +45,7 @@ private const val CONNECT_TIMEOUT_MS = 3_000
  * the dark do not count toward AWAY. A new process starts from the saved absence, or from
  * UNKNOWN. Times are milliseconds since boot, which a clock being set does not move.
  */
-class PresenceTracker(away: Boolean) {
+class PresenceTracker(away: Boolean, private var answeredAt: Long?) {
     var phone: Phone = if (away) Phone.AWAY else Phone.UNKNOWN
         private set
     private var homeAt = 0L
@@ -64,6 +66,7 @@ class PresenceTracker(away: Boolean) {
         phone = Phone.HOME
         homeAt = now
         missesAt = now
+        answeredAt = now
     }
 
     fun miss(now: Long, dark: Boolean, awayMs: Long) {
@@ -75,12 +78,19 @@ class PresenceTracker(away: Boolean) {
     fun expire(now: Long, awayMs: Long) {
         if (phone == Phone.HOME && now - homeAt >= awayMs) phone = Phone.UNKNOWN
     }
+
+    /** Whether an answer now would be the first in twelve hours; a phone that was never seen has not been away. */
+    fun longAbsent(now: Long): Boolean = phone != Phone.HOME && answeredAt.let { it != null && now - it >= LONG_ABSENCE_MS }
 }
 
 /**
  * The phone counts as home while its reserved address answers on the port an
  * iPhone always listens on over Wi-Fi. Three tries per minute cover a phone
  * whose radio is dozing; [awayMinutes] without an answer means away.
+ *
+ * This is a convenience and not a lock: whatever answers at that address counts
+ * as the phone. After a long absence an answer therefore calls [onLongAbsence]
+ * before the calendar comes back.
  *
  * A dark panel keeps probing, but only answers count there: Doze can cut the
  * network, and a miss in the dark must never read as an absence. An answer
@@ -89,12 +99,13 @@ class PresenceTracker(away: Boolean) {
  * holds the CPU while the panel is dark (see Sleeper), so the loop keeps its timing.
  */
 @Composable
-fun rememberPresence(store: ConfigStore, ip: String?, awayMinutes: Int): State<PresenceState> {
-    val tracker = remember { PresenceTracker(store.away()) }
+fun rememberPresence(store: ConfigStore, ip: String?, awayMinutes: Int, onLongAbsence: () -> Unit): State<PresenceState> {
+    val tracker = remember { PresenceTracker(store.away(), store.lastSeen()?.let { SystemClock.elapsedRealtime() - silence(it) }) }
     val state = remember { mutableStateOf(PresenceState(ip != null, if (ip == null) Phone.HOME else tracker.phone, null)) }
     val context = LocalContext.current
     val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
     val awayMs by rememberUpdatedState(awayMinutes * 60_000L)
+    val currentLongAbsence by rememberUpdatedState(onLongAbsence)
     // A wake after a long silence hides the calendar before the first frame.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
@@ -125,8 +136,10 @@ fun rememberPresence(store: ConfigStore, ip: String?, awayMinutes: Int): State<P
             if (now - asked >= PROBE_MS) continue
             val was = tracker.phone
             if (ok) {
+                if (tracker.longAbsent(now)) currentLongAbsence()
                 tracker.answer(now)
                 lastSeen = ZonedDateTime.now()
+                store.lastSeen().let { if (it == null || silence(it) >= SAVE_SEEN_MS) store.setLastSeen(System.currentTimeMillis()) }
             } else {
                 tracker.miss(now, dark, awayMs)
             }
@@ -145,6 +158,9 @@ fun rememberPresence(store: ConfigStore, ip: String?, awayMinutes: Int): State<P
     }
     return state
 }
+
+/** How long ago [seenAt] was. A clock that has fallen behind it cannot tell, which counts as long. */
+private fun silence(seenAt: Long): Long = (System.currentTimeMillis() - seenAt).let { if (it < 0) LONG_ABSENCE_MS else it }
 
 private suspend fun probe(ip: String): Boolean {
     repeat(3) { attempt ->
