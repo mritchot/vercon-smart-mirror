@@ -12,6 +12,7 @@ import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -329,53 +330,56 @@ fun MirrorScreen() {
             }
         }
 
-        MainBlocks(visible = view == View.MAIN && !idle) {
-            AgendaShort(events, now, p, Modifier.offset(96.dp, 508.dp), onTap = { agendaPage = 0; view = View.AGENDA },
-                onDay = { d -> dayShown = d; dayFrom = View.MAIN; view = View.DAY })
-            VerticalGreeting(greeting, night, p, Modifier.offset(800.dp, 72.dp))
-        }
-
-        AnimatedVisibility(
-            visible = view == View.AGENDA,
-            enter = fadeIn(tween(450, delayMillis = 120)) + slideInVertically(tween(450, delayMillis = 120)) { 24 },
-            exit = fadeOut(tween(200)) + slideOutVertically(tween(200)) { 24 },
-        ) {
-            Box(Modifier.fillMaxSize()) {
-                AgendaFull(
-                    events, now, p, mode, manualActive, cfg, agendaPage,
-                    onPage = { agendaPage = it },
-                    onMode = { m -> manualMode = m; manualUntil = nextScheduleBoundary(now, cfg) },
-                    onConfig = { view = View.CONFIG },
-                    onDay = { d -> dayShown = d; dayFrom = View.AGENDA; view = View.DAY },
-                )
+        // Not even fading out while idle: a layer takes taps for as long as it fades.
+        if (!idle) {
+            MainBlocks(visible = view == View.MAIN, fromHidden = true) {
+                AgendaShort(events, now, p, Modifier.offset(96.dp, 508.dp), onTap = { agendaPage = 0; view = View.AGENDA },
+                    onDay = { d -> dayShown = d; dayFrom = View.MAIN; view = View.DAY })
+                VerticalGreeting(greeting, night, p, Modifier.offset(800.dp, 72.dp))
             }
-        }
 
-        AnimatedVisibility(
-            visible = view == View.DAY,
-            enter = fadeIn(tween(350, delayMillis = 80)) + slideInVertically(tween(350, delayMillis = 80)) { 24 },
-            exit = fadeOut(tween(200)) + slideOutVertically(tween(200)) { 24 },
-        ) {
-            Box(Modifier.fillMaxSize()) {
-                // A day view left open over midnight moves on with the date.
-                DayView(events, maxOf(dayShown, now.toLocalDate()), now, p, onDay = { d -> dayShown = d })
+            AnimatedVisibility(
+                visible = view == View.AGENDA,
+                enter = fadeIn(tween(450, delayMillis = 120)) + slideInVertically(tween(450, delayMillis = 120)) { 24 },
+                exit = fadeOut(tween(200)) + slideOutVertically(tween(200)) { 24 },
+            ) {
+                Box(Modifier.fillMaxSize()) {
+                    AgendaFull(
+                        events, now, p, mode, manualActive, cfg, agendaPage,
+                        onPage = { agendaPage = it },
+                        onMode = { m -> manualMode = m; manualUntil = nextScheduleBoundary(now, cfg) },
+                        onConfig = { view = View.CONFIG },
+                        onDay = { d -> dayShown = d; dayFrom = View.AGENDA; view = View.DAY },
+                    )
+                }
             }
-        }
 
-        AnimatedVisibility(visible = view == View.CONFIG, enter = fadeIn(tween(300)), exit = fadeOut(tween(200))) {
-            Box(Modifier.fillMaxSize()) {
-                // The grant checks are binder calls; once on entry is enough.
-                val grants = remember(view) { grantLabels(context) }
-                ConfigScreen(
-                    cfg, calendar.status, presence, phoneIp, now.toLocalDate(), importResult, soundResult, grants, lightOn, p,
-                    onChange = { c -> cfg = c; store.save(c) },
-                    onLamp = setLight,
-                    onSoundTest = { if (soundJob?.isActive != true) soundJob = scope.launch { Sound.test(context) { soundResult = it } } },
-                    onIntercom = { Apps.intercom(context) },
-                    onSettings = { Apps.settings(context) },
-                    onRefresh = { refreshKey++; importResult = "REFRESHING" },
-                    onBack = { view = View.AGENDA },
-                )
+            AnimatedVisibility(
+                visible = view == View.DAY,
+                enter = fadeIn(tween(350, delayMillis = 80)) + slideInVertically(tween(350, delayMillis = 80)) { 24 },
+                exit = fadeOut(tween(200)) + slideOutVertically(tween(200)) { 24 },
+            ) {
+                Box(Modifier.fillMaxSize()) {
+                    // A day view left open over midnight moves on with the date.
+                    DayView(events, maxOf(dayShown, now.toLocalDate()), now, p, onDay = { d -> dayShown = d })
+                }
+            }
+
+            AnimatedVisibility(visible = view == View.CONFIG, enter = fadeIn(tween(300)), exit = fadeOut(tween(200))) {
+                Box(Modifier.fillMaxSize()) {
+                    // The grant checks are binder calls; once on entry is enough.
+                    val grants = remember(view) { grantLabels(context) }
+                    ConfigScreen(
+                        cfg, calendar.status, presence, phoneIp, now.toLocalDate(), importResult, soundResult, grants, lightOn, p,
+                        onChange = { c -> cfg = c; store.save(c) },
+                        onLamp = setLight,
+                        onSoundTest = { if (soundJob?.isActive != true) soundJob = scope.launch { Sound.test(context) { soundResult = it } } },
+                        onIntercom = { Apps.intercom(context) },
+                        onSettings = { Apps.settings(context) },
+                        onRefresh = { refreshKey++; importResult = "REFRESHING" },
+                        onBack = { view = View.AGENDA },
+                    )
+                }
             }
         }
 
@@ -449,10 +453,13 @@ private fun CloseShade() {
     }
 }
 
+/** Blocks that are visible from the start show at once, or with [fromHidden] fade in as well. */
 @Composable
-private fun BoxScope.MainBlocks(visible: Boolean, content: @Composable BoxScope.() -> Unit) {
+private fun BoxScope.MainBlocks(visible: Boolean, fromHidden: Boolean = false, content: @Composable BoxScope.() -> Unit) {
+    val shown = remember { MutableTransitionState(visible && !fromHidden) }
+    shown.targetState = visible
     AnimatedVisibility(
-        visible = visible,
+        visibleState = shown,
         enter = fadeIn(tween(400, delayMillis = 100)) + slideInVertically(tween(400, delayMillis = 100)) { -16 },
         exit = fadeOut(tween(250)) + slideOutVertically(tween(250)) { -16 },
     ) {
