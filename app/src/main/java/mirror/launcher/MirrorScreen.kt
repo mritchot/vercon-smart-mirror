@@ -518,8 +518,8 @@ private fun Modifier.rotatedClockwise(): Modifier = layout { measurable, constra
 
 /**
  * Taps on the clock: one tap leaves the agenda or config view. In the main view,
- * thirteen quick taps open Android Settings, the on-glass route to Developer
- * options if wireless debugging drops after a reboot. Thirteen keeps guests out.
+ * thirteen quick taps open Android Settings, a shortcut to Developer options if
+ * wireless debugging drops after a reboot. The guest lock is what keeps guests out.
  */
 @Composable
 private fun Modifier.clockTaps(onTap: () -> Unit, countMaintenance: Boolean): Modifier {
