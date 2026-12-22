@@ -104,11 +104,14 @@ run jobs.txt 'dumpsys jobscheduler | grep -iE "vercon|veui|ota|update" | head -4
 adb exec-out screencap -p >"$out/screen-stock.png" 2>/dev/null
 adb logcat -d -t 500 >"$out/logcat-tail.txt" 2>&1
 
-# Root probe: adb root only restarts adbd as root on debuggable builds; on user
-# builds it prints a refusal and changes nothing.
-adb root >"$out/adb-root.txt" 2>&1
-sleep 2
-adb wait-for-device 2>/dev/null
+# Root probe: on user builds adb root prints a refusal and changes nothing. On a
+# debuggable build it would restart adbd as root, so there only the value is recorded.
+debuggable="$(adb shell getprop ro.debuggable 2>/dev/null | tr -d '\r')"
+if [[ "$debuggable" == 0 ]]; then
+  adb root >"$out/adb-root.txt" 2>&1
+else
+  echo "skipped, ro.debuggable=$debuggable" >"$out/adb-root.txt"
+fi
 adb shell id >>"$out/adb-root.txt" 2>&1
 
 # Summary
