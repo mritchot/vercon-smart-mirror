@@ -254,11 +254,11 @@ private class FeedReader(text: FeedText) : ICalReader(text) {
     /**
      * Every minute or second, by the frequency or by the times listed. The library also counts through a
      * whole interval, and a number that no clock or calendar has can end the reading, take all the memory,
-     * or keep it looking for good.
+     * or keep it looking for good. So can second 60, which the standard allows for a leap second.
      */
     private fun tooMuch(r: Recurrence): Boolean {
         val days = r.byMonthDay + r.byYearDay + r.byWeekNo + r.bySetPos + r.byDay.map { it.num ?: 0 }
-        val lists = listOf(r.byHour to 0..23, r.byMinute to 0..59, r.bySecond to 0..60, r.byMonth to 1..12, days to -366..366)
+        val lists = listOf(r.byHour to 0..23, r.byMinute to 0..59, r.bySecond to 0..59, r.byMonth to 1..12, days to -366..366)
         return r.frequency == Frequency.SECONDLY || r.frequency == Frequency.MINUTELY || (r.interval ?: 1) > INTERVAL_MAX ||
             lists.any { (numbers, real) -> numbers.size > NUMBERS_MAX || numbers.any { it !in real } } ||
             maxOf(1, r.byMinute.size) * maxOf(1, r.bySecond.size) >= 60

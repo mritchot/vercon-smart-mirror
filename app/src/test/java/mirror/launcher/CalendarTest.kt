@@ -233,7 +233,7 @@ class CalendarTest {
     fun ruleWithATimeThatCannotBeIsRefused() {
         val rules = listOf(
             "FREQ=DAILY;BYSECOND=3,-4", "FREQ=DAILY;BYMINUTE=-1,0", "FREQ=HOURLY;BYMINUTE=-5,5", "FREQ=WEEKLY;BYHOUR=-1,1;BYSETPOS=3",
-            "FREQ=MONTHLY;BYHOUR=1000,3;BYSETPOS=5",
+            "FREQ=MONTHLY;BYHOUR=1000,3;BYSETPOS=5", "FREQ=DAILY;BYSECOND=0,60", "FREQ=WEEKLY;BYSECOND=59,60;BYSETPOS=0",
         )
         for (rule in rules) assertEquals(rule, listOf("MONDAY 09:00 Call"), starts(weekly(":20261026T090000", rule)))
     }
