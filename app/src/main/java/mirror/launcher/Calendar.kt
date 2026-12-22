@@ -206,8 +206,8 @@ private class FeedReader(text: FeedText) : ICalReader(text) {
     private val checkTime = text.checkTime
 
     init {
-        // Nothing here needs these lines, and the library makes a document of 10 KB of each.
-        registerScribe(RawPropertyScribe("XML"))
+        // Nothing here needs these lines. The library makes a document of 10 KB of each of the first kind, and a whole alarm of each of the others.
+        for (name in listOf("XML", "AALARM", "DALARM", "MALARM", "PALARM")) registerScribe(RawPropertyScribe(name))
         // Nor does it need a calendar inside the calendar, which takes twice as much as its line counts for.
         registerScribe(object : ICalendarScribe() {
             override fun _newInstance(): ICalendar = super._newInstance().also { text.add(600) }
