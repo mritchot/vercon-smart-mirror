@@ -11,6 +11,9 @@ object FeedsBus {
     val version = MutableStateFlow(0)
 }
 
+/** The emulator's alias for the host machine; plain-HTTP test feeds are allowed only here. */
+private const val EMULATOR_HOST = "http://10.0.2.2"
+
 /**
  * Sets the feed addresses from ADB, the one place they are ever typed:
  *
@@ -23,9 +26,6 @@ object FeedsBus {
  * The receiver is guarded by android.permission.DUMP, which the ADB shell holds
  * and ordinary apps cannot obtain, so nothing else on the device can call it.
  */
-/** The emulator's alias for the host machine; plain-HTTP test feeds are allowed only here. */
-private const val EMULATOR_HOST = "http://10.0.2.2"
-
 class FeedsReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != ACTION) return
