@@ -17,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.sin
 
 /**
@@ -115,7 +116,7 @@ object Sound {
         }
     }
 
-    /** Returns the peak sample over 1.5 seconds from [source], or -1 when the recorder could not start. */
+    /** Returns the peak sample over 1.5 seconds from [source], or -1 when the recorder could not start or read. */
     private fun listen(source: Int): Int {
         val minBuf = AudioRecord.getMinBufferSize(RECORD_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val rec = try {
@@ -124,24 +125,32 @@ object Sound {
             Log.w("Mirror", "record failed: ${e.message}"); return -1
         }
         if (rec.state != AudioRecord.STATE_INITIALIZED) { rec.release(); return -1 }
-        val buf = ShortArray(RECORD_RATE / 10)
-        var peak = 0
-        var read = 0
+        var peak = -1
         try {
             rec.startRecording()
-            while (read < RECORD_RATE * 3 / 2) {
-                val n = rec.read(buf, 0, buf.size)
-                if (n <= 0) break
-                for (i in 0 until n) { val v = if (buf[i] < 0) -buf[i].toInt() else buf[i].toInt(); if (v > peak) peak = v }
-                read += n
-            }
+            peak = peakOf(RECORD_RATE * 3 / 2) { buf -> rec.read(buf, 0, buf.size) }
         } catch (e: Exception) {
-            Log.w("Mirror", "record failed: ${e.message}"); peak = -1
+            Log.w("Mirror", "record failed: ${e.message}")
         } finally {
             try { rec.stop() } catch (_: Exception) {}
             rec.release()
         }
         Log.i("Mirror", "mic test: source=$source peak=$peak of ${Short.MAX_VALUE}")
+        return peak
+    }
+
+    /** The peak of up to [want] samples; -1 when [read] reports an error, a negative count, or never brings any. */
+    internal fun peakOf(want: Int, read: (ShortArray) -> Int): Int {
+        val buf = ShortArray(RECORD_RATE / 10)
+        var peak = -1
+        var got = 0
+        while (got < want) {
+            val n = read(buf)
+            if (n < 0) return -1
+            if (n == 0) break
+            for (i in 0 until n) peak = maxOf(peak, abs(buf[i].toInt()))
+            got += n
+        }
         return peak
     }
 }
