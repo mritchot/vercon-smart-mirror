@@ -87,12 +87,17 @@ fun MirrorScreen() {
     val weather by rememberWeather(networkVersion)
     val calendar by rememberCalendar(context, store, refreshKey, networkVersion)
 
+    // The guest lock outlives the process, so a restart comes back locked.
+    var manualIdle by remember { mutableStateOf(store.locked()) }
+    val setLocked: (Boolean) -> Unit = { on ->
+        store.setLocked(on)
+        manualIdle = on
+    }
     val feedsVersion by FeedsBus.version.collectAsState()
     val phoneIp = remember(feedsVersion) { store.phoneIp() }
     val presence by rememberPresence(if (cfg.presenceOn) phoneIp else null, cfg.awayMinutes)
 
     var view by remember { mutableStateOf(View.MAIN) }
-    var manualIdle by remember { mutableStateOf(false) }
     var flash by remember { mutableStateOf<String?>(null) }
     val autoIdle = presence.configured && !presence.present
     val idle = manualIdle || autoIdle
@@ -159,7 +164,7 @@ fun MirrorScreen() {
         }
         if (patternStep >= PATTERN.size) {
             patternStep = 0
-            manualIdle = false
+            setLocked(false)
         }
     }
     val currentCorner by rememberUpdatedState(cornerTap)
@@ -250,7 +255,7 @@ fun MirrorScreen() {
             // No hold lock; a hold while away still explains the empty glass.
             if (autoNow) flash = "USER NOT DETECTED · ユーザー未検出"
         } else if (!manualIdle && !autoNow) {
-            manualIdle = true
+            setLocked(true)
             view = View.MAIN
         } else if (autoNow && !manualIdle) {
             flash = "USER NOT DETECTED · ユーザー未検出"

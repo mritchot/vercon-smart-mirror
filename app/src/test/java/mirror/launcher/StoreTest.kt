@@ -32,6 +32,15 @@ class StoreTest {
     private val disk = Disk()
 
     @Test
+    fun lockOutlivesTheProcess() {
+        assertFalse(ConfigStore(disk).locked())
+        ConfigStore(disk).setLocked(true)
+        assertTrue(ConfigStore(disk).locked())
+        ConfigStore(disk).setLocked(false)
+        assertFalse(ConfigStore(disk).locked())
+    }
+
+    @Test
     fun outageRelaunchesOnceBeforeThePanelGoesDark() {
         val first = 1_790_000_000_000L
         assertTrue(relaunchDue(first, ConfigStore(disk).lastRelaunch(), ConfigValues()))

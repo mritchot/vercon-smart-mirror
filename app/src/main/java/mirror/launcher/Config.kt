@@ -112,6 +112,12 @@ class ConfigStore(context: Context) {
 
     // What has to outlive the process is written with commit(): the next line may end it.
 
+    /** The guest lock, from the hold that sets it to the corner pattern that ends it. */
+    fun locked(): Boolean = prefs.getBoolean("locked", false)
+    fun setLocked(on: Boolean) {
+        prefs.edit().putBoolean("locked", on).commit()
+    }
+
     /** When the app last relaunched itself, in epoch milliseconds; 0 = never. */
     fun lastRelaunch(): Long = prefs.getLong("last_relaunch", 0L)
     fun setLastRelaunch(at: Long) {
