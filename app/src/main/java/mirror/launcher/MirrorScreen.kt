@@ -365,7 +365,7 @@ fun MirrorScreen() {
         AnimatedVisibility(visible = view == View.CONFIG, enter = fadeIn(tween(300)), exit = fadeOut(tween(200))) {
             Box(Modifier.fillMaxSize()) {
                 // The grant checks are binder calls; once on entry is enough.
-                val grants = remember(view) { grantsLabel(context) }
+                val grants = remember(view) { grantLabels(context) }
                 ConfigScreen(
                     cfg, calendar.status, presence, phoneIp, now.toLocalDate(), importResult, soundResult, grants, lightOn, p,
                     onChange = { c -> cfg = c; store.save(c) },
@@ -622,8 +622,11 @@ private fun PanelBrightness(night: Boolean, screen: Screen, cfg: ConfigValues) {
     }
 }
 
-/** The one-time shell grants the app depends on, as shown on the config panel; a reboot has dropped one before. */
-private fun grantsLabel(context: Context): String {
+/** The one-time shell grants the app depends on, as shown on the config panel in two lines; a reboot has dropped one before. */
+private fun grantLabels(context: Context): List<String> {
     fun mark(ok: Boolean) = if (ok) "OK" else "NO"
-    return "SLEEP " + mark(Sleeper.canSleep(context)) + " · WATCHER " + mark(Intercom.granted(context)) + " · MIC " + mark(Sound.micPermitted(context))
+    return listOf(
+        "SLEEP " + mark(Sleeper.canSleep(context)) + " · WATCHER " + mark(Intercom.granted(context)) + " · MIC " + mark(Sound.micPermitted(context)),
+        "OVERLAY " + mark(Settings.canDrawOverlays(context)),
+    )
 }

@@ -56,7 +56,7 @@ fun ConfigScreen(
     today: LocalDate,
     importResult: String?,
     soundResult: String?,
-    grants: String,
+    grants: List<String>,
     lightOn: Boolean,
     p: Palette,
     onChange: (ConfigValues) -> Unit,
@@ -115,7 +115,7 @@ fun ConfigScreen(
                 }
                 Note("FEEDS AND PRESENCE ARE SET OVER ADB · SET_FEEDS", p)
                 Section("SYSTEM · システム", p)
-                InfoRow("GRANTS", grants, p)
+                grants.forEachIndexed { i, text -> InfoRow(if (i == 0) "GRANTS" else "", text, p) }
                 Note("A 1.5 S HOLD HIDES THE CALENDAR · CORNERS UNLOCK", p)
                 Note("13 QUICK TAPS ON THE CLOCK OPEN ANDROID SETTINGS", p)
             }
