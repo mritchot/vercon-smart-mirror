@@ -351,7 +351,8 @@ fun MirrorScreen() {
             exit = fadeOut(tween(200)) + slideOutVertically(tween(200)) { 24 },
         ) {
             Box(Modifier.fillMaxSize()) {
-                DayView(events, dayShown, now, p, onDay = { d -> dayShown = d })
+                // A day view left open over midnight moves on with the date.
+                DayView(events, maxOf(dayShown, now.toLocalDate()), now, p, onDay = { d -> dayShown = d })
             }
         }
 

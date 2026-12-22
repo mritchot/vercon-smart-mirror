@@ -369,19 +369,23 @@ fun AgendaFull(
     }
 }
 
-/** Every event of one day, full width, in up to two columns. Swipe for the neighbouring days. */
+/** Every event of one day, full width, in up to two columns. Swipe for the neighboring days, as far as events are loaded. */
 @Composable
 fun DayView(events: List<Event>, day: LocalDate, now: ZonedDateTime, p: Palette, onDay: (LocalDate) -> Unit) {
     val rows = events.filter { it.covers(day) }
+    val today = now.toLocalDate()
     val relative = when (day) {
-        now.toLocalDate() -> "今日 · TODAY"
-        now.toLocalDate().plusDays(1) -> "明日 · TOMORROW"
+        today -> "今日 · TODAY"
+        today.plusDays(1) -> "明日 · TOMORROW"
         else -> ""
     }
     val perColumn = GRID_HEIGHT / (25 + WEEK_ROW_GAP) // 19 px rows in the week view's rhythm
     Box(
         Modifier.fillMaxSize().padding(start = 96.dp, end = 96.dp)
-            .swipeHorizontal(day) { dir -> onDay(day.plusDays(dir.toLong())) },
+            .swipeHorizontal(day to today) { dir ->
+                val next = day.plusDays(dir.toLong())
+                if (next in today..today.plusDays(WINDOW_DAYS - 1)) onDay(next)
+            },
     ) {
         Row(Modifier.offset(x = 248.dp, y = 76.dp), horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.Bottom) {
             Label(dayLabel(day), size = 24, color = p.dim, spacing = 6f)
