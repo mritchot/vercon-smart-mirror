@@ -13,13 +13,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import java.time.LocalDate
 
 
@@ -155,7 +160,7 @@ fun ConfigScreen(
                 OnOffRow("PRESENCE", cfg.presenceOn, p) { onChange(cfg.copy(presenceOn = it)) }
                 StepperRow("AWAY IN", p,
                     "${cfg.awayMinutes} MIN", { onChange(cfg.copy(awayMinutes = (cfg.awayMinutes - 1).coerceIn(1, 30))) }, { onChange(cfg.copy(awayMinutes = (cfg.awayMinutes + 1).coerceIn(1, 30))) })
-                OnOffRow("LOCK", cfg.guestLock, p) { onChange(cfg.copy(guestLock = it)) }
+                LockRow(cfg, p, onChange)
                 Section("BACK TO THE MIRROR · 戻る", p)
                 StepperRow("INTERCOM", p,
                     secondsLabel(cfg.intercomQuietSec, "OFF"), { onChange(cfg.copy(intercomQuietSec = stepLadder(QUIET_LADDER, cfg.intercomQuietSec, -1))) }, { onChange(cfg.copy(intercomQuietSec = stepLadder(QUIET_LADDER, cfg.intercomQuietSec, 1))) })
@@ -239,7 +244,7 @@ private fun InfoRow(label: String, text: String, p: Palette) {
 private fun StepButton(text: String, p: Palette, onTap: () -> Unit) {
     val current by rememberUpdatedState(onTap)
     Box(Modifier.size(CONTROL.dp).border(1.dp, p.rule).pointerInput(Unit) { detectTapGestures(onTap = { current() }) }, contentAlignment = Alignment.Center) {
-        Label(text, size = 26, color = p.hi, weight = FontWeight.Light)
+        Label(text, size = if (text.length == 1) 26 else 15, color = p.hi, weight = FontWeight.Light)
     }
 }
 
@@ -266,6 +271,34 @@ private fun OnOffRow(label: String, on: Boolean, p: Palette, onChange: (Boolean)
         Label(label, size = LABEL, color = p.dim, spacing = 6f, modifier = Modifier.width(LABEL_WIDTH.dp))
         Toggle("ON", on, p) { onChange(true) }
         Toggle("OFF", !on, p) { onChange(false) }
+    }
+}
+
+/**
+ * The guest lock. SET takes a new corner pattern, tapped twice over; the pause that starts an
+ * unlock over gives up here. A lock whose pattern is forgotten ends only with the app's data.
+ */
+@Composable
+private fun LockRow(cfg: ConfigValues, p: Palette, onChange: (ConfigValues) -> Unit) {
+    var entered by remember { mutableStateOf<List<Corner>?>(null) }
+    LaunchedEffect(entered) {
+        if (entered != null) {
+            delay(PATTERN_GAP_MS)
+            entered = null
+        }
+    }
+    val taps = entered
+    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (taps == null) {
+            OnOffRow("LOCK", cfg.guestLock, p) { onChange(cfg.copy(guestLock = it)) }
+            StepButton("SET", p) { entered = emptyList() }
+        } else {
+            val step = (if (taps.size < UNLOCK_TAPS) "NEW " else "AGAIN ") + "${taps.size % UNLOCK_TAPS}/$UNLOCK_TAPS"
+            Label(step, size = LABEL, color = p.dim, spacing = 3f, modifier = Modifier.width(LABEL_WIDTH.dp))
+            for ((mark, corner) in listOf("┌" to Corner.TL, "┐" to Corner.TR, "└" to Corner.BL, "┘" to Corner.BR)) {
+                StepButton(mark, p) { entered = enterCorner(entered.orEmpty(), corner) { onChange(cfg.copy(corners = it)) } }
+            }
+        }
     }
 }
 

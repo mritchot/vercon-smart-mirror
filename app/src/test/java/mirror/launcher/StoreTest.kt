@@ -2,6 +2,7 @@ package mirror.launcher
 
 import android.content.ContextWrapper
 import android.content.SharedPreferences
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -34,8 +35,11 @@ class StoreTest {
     @Test
     fun lockOutlivesTheProcess() {
         assertFalse(ConfigStore(disk).locked())
-        ConfigStore(disk).setLocked(true)
-        assertTrue(ConfigStore(disk).locked())
+        ConfigStore(disk).run { setLocked(true); setFailedUnlocks(3, 7L) }
+        with(ConfigStore(disk)) {
+            assertTrue(locked())
+            assertEquals(3 to 7L, failedUnlocks() to failedUnlockAt())
+        }
         ConfigStore(disk).setLocked(false)
         assertFalse(ConfigStore(disk).locked())
     }

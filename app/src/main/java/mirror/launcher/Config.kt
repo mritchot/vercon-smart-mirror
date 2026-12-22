@@ -32,6 +32,7 @@ data class ConfigValues(
     val lampTap: Boolean = true,
     val presenceOn: Boolean = true,
     val guestLock: Boolean = true,
+    val corners: List<Corner> = DEFAULT_CORNERS,
     val secondsOn: Boolean = true,
     val hiddenCities: Set<String> = emptySet(),
     val cityReturnSec: Int = 90,
@@ -67,6 +68,7 @@ class ConfigStore(context: Context) {
             lampTap = prefs.getBoolean("lamp_tap", d.lampTap),
             presenceOn = prefs.getBoolean("presence_on", d.presenceOn),
             guestLock = prefs.getBoolean("guest_lock", d.guestLock),
+            corners = prefs.getString("corners", null)?.let(::cornersOf) ?: d.corners,
             secondsOn = prefs.getBoolean("seconds", d.secondsOn),
             hiddenCities = prefs.getStringSet("hidden_cities", null)?.toSet() ?: d.hiddenCities,
             cityReturnSec = prefs.getInt("city_return", d.cityReturnSec),
@@ -91,6 +93,7 @@ class ConfigStore(context: Context) {
             .putInt("lamp_level", c.lampLevel).putInt("lamp_warmth", c.lampWarmth)
             .putBoolean("lamp_tap", c.lampTap).putBoolean("presence_on", c.presenceOn)
             .putBoolean("guest_lock", c.guestLock).putBoolean("seconds", c.secondsOn)
+            .putString("corners", c.corners.joinToString("") { it.ordinal.toString() })
             .putStringSet("hidden_cities", HashSet(c.hiddenCities)).putInt("city_return", c.cityReturnSec)
             .putInt("night_level", c.nightLevel).putInt("dim_day", c.dimDay).putInt("dim_night", c.dimNight)
             .putInt("intercom_quiet", c.intercomQuietSec).putInt("settings_return", c.settingsReturnMin)
@@ -116,6 +119,13 @@ class ConfigStore(context: Context) {
     fun locked(): Boolean = prefs.getBoolean("locked", false)
     fun setLocked(on: Boolean) {
         prefs.edit().putBoolean("locked", on).commit()
+    }
+
+    /** Failed tries at the corner pattern, and the time of the last one. */
+    fun failedUnlocks(): Int = prefs.getInt("failed_unlocks", 0)
+    fun failedUnlockAt(): Long = prefs.getLong("failed_unlock_at", 0L)
+    fun setFailedUnlocks(count: Int, at: Long) {
+        prefs.edit().putInt("failed_unlocks", count).putLong("failed_unlock_at", at).commit()
     }
 
     /** When the app last relaunched itself, in epoch milliseconds; 0 = never. */

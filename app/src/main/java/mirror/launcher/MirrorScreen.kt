@@ -148,24 +148,10 @@ fun MirrorScreen() {
         onDispose { lifecycle.removeObserver(observer) }
     }
 
-    // Guest lock: a manual idle ends only with the corner pattern, twice around
-    // from the top left. Wrong corner or a long pause starts over.
-    var patternStep by remember { mutableIntStateOf(0) }
-    var patternAt by remember { mutableLongStateOf(0L) }
+    // Guest lock: a manual idle ends only with the corner pattern (see GuestLock).
+    val lock = remember { GuestLock(store.failedUnlocks(), store.failedUnlockAt(), store::setFailedUnlocks) }
     val cornerTap: (Corner) -> Unit = { corner ->
-        val t = System.currentTimeMillis()
-        if (t - patternAt > PATTERN_GAP_MS) patternStep = 0
-        patternAt = t
-        val expected = PATTERN[patternStep % PATTERN.size]
-        patternStep = when {
-            corner == expected -> patternStep + 1
-            corner == PATTERN[0] -> 1
-            else -> 0
-        }
-        if (patternStep >= PATTERN.size) {
-            patternStep = 0
-            setLocked(false)
-        }
+        if (manualIdle && lock.tap(corner, cfg.corners, System.currentTimeMillis())) setLocked(false)
     }
     val currentCorner by rememberUpdatedState(cornerTap)
 
@@ -285,8 +271,9 @@ fun MirrorScreen() {
             .pointerInput(Unit) {
                 detectTapGestures(
                     onTap = { pos ->
-                        if (pos.x > size.width / 2) currentRightTap()
-                        if (currentIdle) cornerOf(pos.x, pos.y, size.width, size.height)?.let { currentCorner(it) }
+                        // Under the guest lock a corner belongs to the pattern, not to the lamp.
+                        val corner = if (manualIdle) cornerOf(pos.x, pos.y, size.width, size.height) else null
+                        if (corner != null) currentCorner(corner) else if (pos.x > size.width / 2) currentRightTap()
                     },
                 )
             },
@@ -534,10 +521,6 @@ private fun openSettings(context: Context) {
 
 private enum class Screen { AWAKE, DIM, SLEEP }
 
-private enum class Corner { TL, TR, BR, BL }
-
-private val PATTERN = listOf(Corner.TL, Corner.TR, Corner.BR, Corner.BL, Corner.TL, Corner.TR, Corner.BR, Corner.BL)
-private const val PATTERN_GAP_MS = 6_000L
 private const val CORNER_PX = 420f
 private const val TRIPLE_TAP_MS = 900L
 /** The guest lock wants a deliberate rest of the finger, well past the system's 400 ms long press. */
