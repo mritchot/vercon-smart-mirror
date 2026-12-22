@@ -51,6 +51,7 @@ class FeedStatus(val cal: Cal, val configured: Boolean, val lastOk: ZonedDateTim
 
 // What a feed may ask for. A series over its limits is cut off there; a feed over its own is an error.
 private const val FEED_BYTES = 5_000_000 // parsed, about twelve times as much on a heap of 128 MB
+private const val RULES_MAX = 5 // of a kind in one event, which needs one; the library takes them all in one go
 private const val INTERVAL_MAX = 10_000
 private const val ZONE_RULES = 1_000 // in all its time zones together, which need two each
 private const val OLD_CHANGES = 100 // DAYLIGHT lines of the older vCalendar form, one for each year
@@ -179,9 +180,10 @@ private class FeedReader(text: String, private val checkTime: () -> Unit) : ICal
     /** All rules come out and the good ones go back in, because the library takes a single one out by a search through all. */
     private fun refuseRules(component: ICalComponent, refused: (Recurrence) -> Boolean) {
         for (type in listOf(RecurrenceRule::class.java, ExceptionRule::class.java)) {
-            val (out, kept) = component.removeProperties(type).partition { refused(it.value) }
+            val rules = component.removeProperties(type)
+            val kept = rules.filterNot { refused(it.value) }.take(RULES_MAX)
             kept.forEach(component::addProperty)
-            if (out.isNotEmpty()) Log.w("Mirror", "calendar: rules that ask for too much are left out: ${out.size}")
+            if (kept.size < rules.size) Log.w("Mirror", "calendar: rules that ask for too much are left out: ${rules.size - kept.size}")
         }
     }
 

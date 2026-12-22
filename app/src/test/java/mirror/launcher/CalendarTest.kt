@@ -193,6 +193,13 @@ class CalendarTest {
     }
 
     @Test
+    fun eventKeepsItsFirstRulesOnly() {
+        fun event(before: Int) = weekly(":20260907T090000", List(before) { "FREQ=YEARLY" }.joinToString("\r\nRRULE:") + "\r\nRRULE:FREQ=WEEKLY")
+        assertEquals(listOf("MONDAY 09:00 Call", "MONDAY 09:00 Call"), starts(event(4)))
+        assertEquals(emptyList<String>(), starts(event(5)))
+    }
+
+    @Test
     fun oldCalendarFormHasALimitOnClockChanges() {
         val event = timed("v", "20260914T090000", "20260914T100000", "Call")
         fun old(changes: Int) = expand(
