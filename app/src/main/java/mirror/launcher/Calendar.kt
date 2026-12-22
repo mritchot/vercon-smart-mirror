@@ -21,9 +21,12 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.time.Duration
+import java.time.Instant
 import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import java.util.Date
+import java.util.GregorianCalendar
 import java.util.TimeZone
 
 enum class Cal { PERSONAL, WORK }
@@ -177,12 +180,25 @@ private class FeedReader(text: String, private val checkTime: () -> Unit) : ICal
 
 /**
  * A time zone as the feed defines it. [checkTime] runs for every date in it, while the library reads
- * the feed and while it repeats a series.
+ * the feed and while it repeats a series. The library compares the UTC hour of a date, on a twelve-hour
+ * clock, with the local hour of a clock change, so the hours next to a change come out an hour off.
  */
 private class FeedZone(zone: VTimezone, private val checkTime: () -> Unit) : ICalTimeZone(zone) {
+    /** Summer time starts by the standard clock and ends by its own, so it is on while both say so. */
     override fun inDaylightTime(date: Date): Boolean {
         checkTime()
-        return super.inDaylightTime(date)
+        return useDaylightTime() && summerAt(date.time + rawOffset) && summerAt(date.time + rawOffset + dstSavings)
+    }
+
+    /**
+     * Whether a local clock that reads [wall], in milliseconds as if it were UTC, is ahead of standard
+     * time. For each later date the library walks a rule from its start again, so a far year counts as 2100.
+     */
+    private fun summerAt(wall: Long): Boolean {
+        val clock = Instant.ofEpochMilli(wall).atZone(ZoneOffset.UTC)
+        val year = minOf(clock.year, 2100)
+        val offset = getOffset(GregorianCalendar.AD, year, clock.monthValue - 1, clock.dayOfMonth, 1, clock.toLocalTime().toSecondOfDay() * 1000)
+        return offset > rawOffset
     }
 }
 

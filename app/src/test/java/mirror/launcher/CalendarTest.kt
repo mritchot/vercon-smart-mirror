@@ -96,6 +96,15 @@ class CalendarTest {
     }
 
     @Test
+    fun hoursNextToAClockChangeHold() {
+        fun eastern(start: String) = starts(eastern, weekly(";TZID=Eastern Standard Time:$start"))
+        val saturdays = listOf("SUNDAY 10:00 Call", "SUNDAY 11:00 Call")
+        assertEquals("the evening before", saturdays, eastern("20260905T220000"))
+        assertEquals("a series that starts then", saturdays, eastern("20261031T220000"))
+        assertEquals("noon on the day", listOf("MONDAY 01:00 Call"), eastern("20261101T120000"))
+    }
+
+    @Test
     fun seriesKeepsItsWeekdayInItsOwnZone() {
         // Monday evening in Toronto, and late Monday in UTC, are Tuesday morning here.
         assertEquals(listOf("TUESDAY 09:00 Call", "TUESDAY 10:00 Call"), starts(weekly(";TZID=America/Toronto:20260907T210000", "FREQ=WEEKLY;BYDAY=MO")))
