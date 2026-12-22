@@ -536,17 +536,10 @@ private fun Modifier.clockTaps(onTap: () -> Unit, countMaintenance: Boolean): Mo
                 lastTap = t
                 if (taps >= MAINTENANCE_TAPS) {
                     taps = 0
-                    openSettings(context)
+                    Apps.settings(context)
                 }
             },
         )
-    }
-}
-
-private fun openSettings(context: Context) {
-    try {
-        context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    } catch (_: Exception) {
     }
 }
 
