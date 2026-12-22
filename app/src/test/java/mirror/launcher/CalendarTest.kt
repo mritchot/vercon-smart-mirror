@@ -186,9 +186,12 @@ class CalendarTest {
         val hourly = weekly(":20260907T090000", "FREQ=HOURLY;BYMINUTE=0,5,10,15,20")
         assertThrows(IOException::class.java) { starts(hourly, hourly, hourly, hourly) }
         assertThrows(IOException::class.java) { expand(ical(hourly), Cal.WORK, from, to, feedMs = 0) }
-        // This one has no start, so its time runs out while the feed is read.
+        // Time runs out while the lines are read, and in a time zone that a long series asks for every date.
+        assertThrows(IOException::class.java) { expand(ical(), Cal.WORK, from, to, feedMs = 0) }
+        val slow = eastern.replace("END:VT", eastern.substringAfter("Time\r\n").substringBefore("END:VT").repeat(199) + "END:VT")
+        val long = weekly(";TZID=Eastern Standard Time:19000101T090000", "FREQ=HOURLY;COUNT=999999999")
+        assertThrows(IOException::class.java) { expand(ical(slow, long), Cal.WORK, from, to, feedMs = 1_000, seriesMs = 60_000) }
         val unstarted = "BEGIN:VEVENT\r\nUID:u\r\nDTEND;TZID=Eastern Standard Time:20260914T090000\r\nEND:VEVENT\r\n"
-        assertThrows(IOException::class.java) { expand(ical(eastern, unstarted), Cal.WORK, from, to, feedMs = 0) }
         val rules = eastern.replace("END:STANDARD", "RRULE:FREQ=YEARLY;BYDAY=53MO\r\n".repeat(500) + "END:STANDARD")
         assertThrows(IOException::class.java) { expand(ical(rules, unstarted), Cal.WORK, from, to) }
     }

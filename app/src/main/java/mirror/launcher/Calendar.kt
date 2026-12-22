@@ -21,6 +21,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.IOException
+import java.io.StringReader
 import java.net.HttpURLConnection
 import java.net.URL
 import java.time.Duration
@@ -153,11 +154,16 @@ private fun seriesZone(ical: ICalendar, start: DateStart): TimeZone =
     ical.timezoneInfo.getTimezone(start)?.timeZone
         ?: if (start.value.rawComponents?.isUtc == true) TimeZone.getTimeZone("UTC") else TimeZone.getDefault()
 
+/** Runs [checkTime] at the end of every line, because the library compares some lines with all the ones before. */
+private fun timed(text: String, checkTime: () -> Unit) = object : StringReader(text) {
+    override fun read(): Int = super.read().also { if (it < ' '.code) checkTime() }
+}
+
 /**
  * Reads a feed without the rules that repeat every minute or second; such an event shows once.
  * The library steps through a rule date by date, and for a time zone it does so while it reads.
  */
-private class FeedReader(text: String, private val checkTime: () -> Unit) : ICalReader(text) {
+private class FeedReader(text: String, private val checkTime: () -> Unit) : ICalReader(timed(text, checkTime)) {
     override fun _readNext(): ICalendar? = super._readNext()?.also { ical ->
         for (e in ical.events) refuseRules(e, ::tooMuch)
         // The library builds a time zone from these only after this, and takes every event through all of them.
