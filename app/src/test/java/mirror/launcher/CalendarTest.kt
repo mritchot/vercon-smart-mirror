@@ -218,6 +218,16 @@ class CalendarTest {
     }
 
     @Test
+    fun rowShowsTheTimeThatFallsOnItsDay() {
+        fun labels(event: String) = expand(ical(event), Cal.PERSONAL, from, to).single().let { e -> (13..15).map { timeLabel(e, LocalDate.of(2026, 9, it)) } }
+        assertEquals("10:00–11:30", labels(timed("a", "20260913T100000", "20260913T113000", "Lunch"))[0])
+        assertEquals("over midnight", listOf("23:00", "–02:00"), labels(timed("n", "20260913T230000", "20260914T020000", "Party")).take(2))
+        assertEquals("over two midnights", listOf("23:00", "終日", "–02:00"), labels(timed("l", "20260913T230000", "20260915T020000", "Flight")))
+        assertEquals("up to midnight", "23:00", labels(timed("m", "20260913T230000", "20260914T000000", "Party"))[0])
+        assertEquals("without a length", "09:00", labels(timed("z", "20260913T090000", "20260913T090000", "Reminder"))[0])
+    }
+
+    @Test
     fun eventWithoutALengthShowsOnItsDay() {
         assertEquals("at midnight", listOf(14), days(timed("z", "20260914T000000", "20260914T000000", "Reminder")))
         assertEquals("at noon", listOf(14), days(timed("z", "20260914T120000", "20260914T120000", "Reminder")))

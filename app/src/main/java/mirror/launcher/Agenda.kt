@@ -217,11 +217,14 @@ private fun Modifier.tapNotSwipe(key: Any?, onTap: () -> Unit): Modifier = point
     }
 }
 
-/** Start and end when the event ends the same day; the start alone past midnight. */
-private fun timeLabel(e: Event): String = when {
-    e.allDay -> "終日"
-    e.end.isAfter(e.start) && e.end.toLocalDate() == e.start.toLocalDate() -> e.start.format(HHMM) + "–" + e.end.format(HHMM)
-    else -> e.start.format(HHMM)
+/** Start and end on the event's own day. When it goes over midnight, the start on the first day and the end on the last. */
+internal fun timeLabel(e: Event, day: LocalDate): String {
+    val starts = e.start.toLocalDate() == day
+    val ends = e.end.toLocalDate() == day && e.end.isAfter(e.start)
+    return when {
+        e.allDay || !starts && !ends -> "終日"
+        else -> (if (starts) e.start.format(HHMM) else "") + (if (ends) "–" + e.end.format(HHMM) else "")
+    }
 }
 
 private fun dayLabel(d: LocalDate): String =
@@ -241,12 +244,12 @@ private fun Diamond(color: Color?, size: Int = 12, outline: Color? = null) {
 
 @Composable
 private fun EventRow(
-    e: Event, p: Palette, next: Boolean, width: Int, titleSize: Int, timeWidth: Int, marker: Boolean,
+    e: Event, day: LocalDate, p: Palette, next: Boolean, width: Int, titleSize: Int, timeWidth: Int, marker: Boolean,
     gap: Int = 20, calSize: Int = 16, diamond: Int = 12,
 ) {
     Row(Modifier.width(width.dp), horizontalArrangement = Arrangement.spacedBy(gap.dp), verticalAlignment = Alignment.CenterVertically) {
         if (marker) Diamond(if (next) p.hi else null, size = diamond)
-        Label(timeLabel(e), size = titleSize - 4, color = p.dim, spacing = 2f, modifier = Modifier.width(timeWidth.dp))
+        Label(timeLabel(e, day), size = titleSize - 4, color = p.dim, spacing = 2f, modifier = Modifier.width(timeWidth.dp))
         Box(Modifier.weight(1f)) {
             Label(e.summary, size = titleSize, color = if (next) p.hi else p.fg, spacing = 1f, ellipsis = true)
         }
@@ -276,10 +279,10 @@ fun AgendaShort(events: List<Event>, now: ZonedDateTime, p: Palette, modifier: M
         verticalArrangement = Arrangement.spacedBy(MAIN_ROW_GAP.dp)) {
         SectionLabel("今日 · TODAY", p, size = MAIN_LABEL)
         if (showToday.isEmpty()) Label("—", size = 18, color = p.faint, spacing = 2f, modifier = Modifier.padding(start = 24.dp))
-        for (e in showToday) EventRow(e, p, e === next, COLUMN, MAIN_TITLE, MAIN_TIME_WIDTH, marker = true, gap = 16, calSize = 12, diamond = 9)
+        for (e in showToday) EventRow(e, today, p, e === next, COLUMN, MAIN_TITLE, MAIN_TIME_WIDTH, marker = true, gap = 16, calSize = 12, diamond = 9)
         SectionLabel("明日 · TOMORROW", p, topGap = 16, size = MAIN_LABEL)
         if (showTomorrow.isEmpty() && more == 0) Label("—", size = 18, color = p.faint, spacing = 2f, modifier = Modifier.padding(start = 24.dp))
-        for (e in showTomorrow) EventRow(e, p, false, COLUMN, MAIN_TITLE, MAIN_TIME_WIDTH, marker = true, gap = 16, calSize = 12, diamond = 9)
+        for (e in showTomorrow) EventRow(e, tomorrow, p, false, COLUMN, MAIN_TITLE, MAIN_TIME_WIDTH, marker = true, gap = 16, calSize = 12, diamond = 9)
         if (more > 0) {
             val overflowDay = if (todayRows.size > showToday.size) today else tomorrow
             Label("+$more MORE · TAP · 全部", size = MAIN_LABEL, color = p.faint, spacing = 5f,
@@ -380,7 +383,7 @@ fun AgendaFull(
                         ) {
                             Label(dayLabel(d), size = WEEK_LABEL, color = p.dim, spacing = 6f)
                             if (rows.isEmpty()) Label("—", size = 18, color = p.faint, spacing = 2f)
-                            for (e in rows.take(cap)) EventRow(e, p, false, 816, WEEK_TITLE, WEEK_TIME_WIDTH, marker = false, gap = 16, calSize = 12)
+                            for (e in rows.take(cap)) EventRow(e, d, p, false, 816, WEEK_TITLE, WEEK_TIME_WIDTH, marker = false, gap = 16, calSize = 12)
                             if (rows.size > cap) Label("+${rows.size - cap}", size = 14, color = p.faint, spacing = 5f, modifier = Modifier.padding(start = (WEEK_TIME_WIDTH + 16).dp))
                         }
                     }
@@ -420,7 +423,7 @@ fun DayView(events: List<Event>, day: LocalDate, now: ZonedDateTime, p: Palette,
             listOf(rows.take(perColumn), rows.drop(perColumn).take(perColumn)).forEachIndexed { i, part ->
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(WEEK_ROW_GAP.dp)) {
                     if (i == 0 && rows.isEmpty()) Label("—", size = 18, color = p.faint, spacing = 2f)
-                    for (e in part) EventRow(e, p, false, 816, WEEK_TITLE, WEEK_TIME_WIDTH, marker = false, gap = 16, calSize = 12)
+                    for (e in part) EventRow(e, day, p, false, 816, WEEK_TITLE, WEEK_TIME_WIDTH, marker = false, gap = 16, calSize = 12)
                 }
             }
         }
