@@ -286,12 +286,14 @@ fun MirrorScreen() {
                         if (corner != null) currentCorner(corner) else if (pos.x > size.width / 2) currentRightTap()
                     },
                 )
-            },
+            }
+            // On the parent, because a layer that handles touches hides them from the layers beneath it.
+            .then(if (view != View.MAIN || idle || shroud) Modifier else Modifier.swipeHorizontal(cities) { dir ->
+                slideDir = dir
+                cityIndex = (cityIndex + dir + cities.size) % cities.size
+            }),
     ) {
-        MainBlocks(visible = view == View.MAIN, modifier = if (idle) Modifier else Modifier.swipeHorizontal(cityIndex) { dir ->
-            slideDir = dir
-            cityIndex = (cityIndex + dir + cities.size) % cities.size
-        }) {
+        MainBlocks(visible = view == View.MAIN) {
             Rule(p, top = 300)
             Rule(p, top = 472)
             AnimatedContent(targetState = cityIndex, transitionSpec = citySlide, label = "cityBlocks") { idx ->
@@ -448,17 +450,13 @@ private fun CloseShade() {
 }
 
 @Composable
-private fun BoxScope.MainBlocks(
-    visible: Boolean,
-    modifier: Modifier = Modifier,
-    content: @Composable BoxScope.() -> Unit,
-) {
+private fun BoxScope.MainBlocks(visible: Boolean, content: @Composable BoxScope.() -> Unit) {
     AnimatedVisibility(
         visible = visible,
         enter = fadeIn(tween(400, delayMillis = 100)) + slideInVertically(tween(400, delayMillis = 100)) { -16 },
         exit = fadeOut(tween(250)) + slideOutVertically(tween(250)) { -16 },
     ) {
-        Box(Modifier.fillMaxSize().then(modifier), content = content)
+        Box(Modifier.fillMaxSize(), content = content)
     }
 }
 

@@ -15,6 +15,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -48,6 +49,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.isActive
 import java.time.LocalDate
 import java.time.ZonedDateTime
+import kotlin.math.abs
 
 enum class Mode { ALL, PERSONAL, WORK }
 
@@ -204,6 +206,16 @@ fun Modifier.swipeHorizontal(key: Any?, onSwipe: (direction: Int) -> Unit): Modi
 
 private const val SWIPE_PX = 140f
 
+/** A tap, unless the finger went as far as a swipe. Compose's own tap detector also takes a drag that lifts on the same element. */
+private fun Modifier.tapNotSwipe(key: Any?, onTap: () -> Unit): Modifier = pointerInput(key) {
+    awaitEachGesture {
+        val down = awaitFirstDown()
+        down.consume()
+        val up = waitForUpOrCancellation() ?: return@awaitEachGesture
+        up.consume()
+        if (abs(up.position.x - down.position.x) < SWIPE_PX) onTap()
+    }
+}
 
 /** Start and end when the event ends the same day; the start alone past midnight. */
 private fun timeLabel(e: Event): String = when {
@@ -260,7 +272,7 @@ fun AgendaShort(events: List<Event>, now: ZonedDateTime, p: Palette, modifier: M
     val more = total - showToday.size - showTomorrow.size
     val next = todayRows.firstOrNull()
 
-    Column(modifier.width(COLUMN.dp).pointerInput(Unit) { detectTapGestures(onTap = { onTap() }) },
+    Column(modifier.width(COLUMN.dp).tapNotSwipe(Unit) { onTap() },
         verticalArrangement = Arrangement.spacedBy(MAIN_ROW_GAP.dp)) {
         SectionLabel("今日 · TODAY", p, size = MAIN_LABEL)
         if (showToday.isEmpty()) Label("—", size = 18, color = p.faint, spacing = 2f, modifier = Modifier.padding(start = 24.dp))
@@ -271,7 +283,7 @@ fun AgendaShort(events: List<Event>, now: ZonedDateTime, p: Palette, modifier: M
         if (more > 0) {
             val overflowDay = if (todayRows.size > showToday.size) today else tomorrow
             Label("+$more MORE · TAP · 全部", size = MAIN_LABEL, color = p.faint, spacing = 5f,
-                modifier = Modifier.padding(top = 16.dp, start = (9 + 16 + MAIN_TIME_WIDTH + 16).dp).pointerInput(overflowDay) { detectTapGestures(onTap = { onDay(overflowDay) }) })
+                modifier = Modifier.padding(top = 16.dp, start = (9 + 16 + MAIN_TIME_WIDTH + 16).dp).tapNotSwipe(overflowDay) { onDay(overflowDay) })
         } else {
             Label("14日 · TAP FOR 14 DAYS", size = MAIN_LABEL, color = p.faint, spacing = 5f, modifier = Modifier.padding(top = 16.dp))
         }
