@@ -17,6 +17,9 @@ object Foreground {
 
     /** Whether the black shroud stands in for a display that cannot switch itself off (see Sleeper). */
     @Volatile var shroud = false
+
+    /** Whether the calendar is hidden, by the guest lock or by the phone's absence; true until the screen knows better. */
+    @Volatile var idle = true
 }
 
 class MainActivity : ComponentActivity() {

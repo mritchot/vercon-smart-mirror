@@ -101,6 +101,7 @@ fun MirrorScreen() {
     var flash by remember { mutableStateOf<String?>(null) }
     val autoIdle = presence.configured && !presence.present
     val idle = manualIdle || autoIdle
+    SideEffect { Foreground.idle = idle }
 
     // Display power: minutes without a touch dim the panel, then blank it. Any
     // touch, or the phone coming home, wakes it.
