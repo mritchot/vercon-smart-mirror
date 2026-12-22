@@ -9,6 +9,7 @@ import biweekly.component.VEvent
 import biweekly.component.VTimezone
 import biweekly.io.ICalTimeZone
 import biweekly.io.ParseContext
+import biweekly.io.scribe.component.ICalendarScribe
 import biweekly.io.scribe.property.ExceptionRuleScribe
 import biweekly.io.scribe.property.RawPropertyScribe
 import biweekly.io.scribe.property.RecurrenceRuleScribe
@@ -191,7 +192,7 @@ private class FeedText(text: String, val checkTime: () -> Unit) : StringReader(t
     fun addRule(rule: String, parameters: ICalParameters, context: ParseContext) =
         add(if (context.version == ICalVersion.V1_0) rule.length * (350L * (1 + parameters.size()) + 2 * rule.length) else 700)
 
-    private fun add(bytes: Long) {
+    fun add(bytes: Long) {
         parsed += bytes
         if (parsed > PARSED_BYTES) throw IOException("the calendar takes too much memory")
     }
@@ -207,6 +208,10 @@ private class FeedReader(text: FeedText) : ICalReader(text) {
     init {
         // Nothing here needs these lines, and the library makes a document of 10 KB of each.
         registerScribe(RawPropertyScribe("XML"))
+        // Nor does it need a calendar inside the calendar, which takes twice as much as its line counts for.
+        registerScribe(object : ICalendarScribe() {
+            override fun _newInstance(): ICalendar = super._newInstance().also { text.add(600) }
+        })
         registerScribe(object : RecurrenceRuleScribe() {
             override fun _parseText(value: String, dataType: ICalDataType?, parameters: ICalParameters, context: ParseContext): RecurrenceRule {
                 text.addRule(value, parameters, context)

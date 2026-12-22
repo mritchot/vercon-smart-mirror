@@ -215,7 +215,7 @@ class CalendarTest {
     fun feedThatWouldFillTheMemoryIsAnError() {
         fun read(line: String, version: String = "2.0") =
             expand(ical("BEGIN:VEVENT\r\n" + line.repeat(3_900_000 / line.length) + "END:VEVENT\r\n").replace("VERSION:2.0", "VERSION:$version"), Cal.WORK, from, to)
-        for (line in listOf("A;:\n", "A;B:\r", "RRULE:\r\n", "A" + ";B".repeat(1_000) + ":\n", "RRULE:BYDAY=" + ",".repeat(1_000) + "\n")) {
+        for (line in listOf("A;:\n", "A;B:\r", "BEGIN:VCALENDAR\n", "RRULE:\r\n", "A" + ";B".repeat(1_000) + ":\n", "RRULE:BYDAY=" + ",".repeat(1_000) + "\n")) {
             assertThrows(line, IOException::class.java) { read(line) }
         }
         assertThrows(IOException::class.java) { read("RRULE:" + "#1".repeat(1_000) + "\n", "1.0") }
