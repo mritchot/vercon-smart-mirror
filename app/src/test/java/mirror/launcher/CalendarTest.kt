@@ -205,6 +205,9 @@ class CalendarTest {
             assertThrows(line, IOException::class.java) { read(line) }
         }
         assertThrows(IOException::class.java) { read("RRULE:" + "#1".repeat(1_000) + "\n", "1.0") }
+        for (line in listOf("RRULE:MP1 " + "1 ".repeat(2_000) + "MO ".repeat(2_000) + "#0", "RRULE" + ";A".repeat(2_000) + ":" + "#1".repeat(2_000))) {
+            assertThrows(IOException::class.java) { expand(ical("BEGIN:VEVENT\r\n$line\r\nEND:VEVENT\r\n").replace("VERSION:2.0", "VERSION:1.0"), Cal.WORK, from, to) }
+        }
         assertEquals(0, read("XML:<a xmlns=\"urn:a\"/>\r\n").size)
         val ordinary = "BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT30M\r\nEND:VALARM\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nDTSTART:20250901T010000Z\r\nDTEND:20250901T020000Z\r\n" +
             "DTSTAMP:20260901T010203Z\r\nUID:040000008200E00074C5B7101A82E008@example.com\r\nSEQUENCE:0\r\nSTATUS:CONFIRMED\r\nSUMMARY:Standup, room 4\r\nTRANSP:OPAQUE\r\n" +

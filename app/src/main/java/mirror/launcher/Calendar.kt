@@ -183,8 +183,12 @@ private class FeedText(text: String, val checkTime: () -> Unit) : StringReader(t
         last = it
     }
 
-    /** Adds a line with a rule. In the older form of a calendar, one line can hold many of them. */
-    fun addRule(rule: String, context: ParseContext) = add(if (context.version == ICalVersion.V1_0) 350L * rule.length else 700)
+    /**
+     * Adds a line with a rule. In the older form of a calendar, one line can hold many of them, each
+     * gets a copy of the line's parameters, and the library pairs every number with every weekday.
+     */
+    fun addRule(rule: String, parameters: ICalParameters, context: ParseContext) =
+        add(if (context.version == ICalVersion.V1_0) rule.length * (350L * (1 + parameters.size()) + 2 * rule.length) else 700)
 
     private fun add(bytes: Long) {
         parsed += bytes
@@ -204,13 +208,13 @@ private class FeedReader(text: FeedText) : ICalReader(text) {
         registerScribe(RawPropertyScribe("XML"))
         registerScribe(object : RecurrenceRuleScribe() {
             override fun _parseText(value: String, dataType: ICalDataType?, parameters: ICalParameters, context: ParseContext): RecurrenceRule {
-                text.addRule(value, context)
+                text.addRule(value, parameters, context)
                 return super._parseText(value, dataType, parameters, context)
             }
         })
         registerScribe(object : ExceptionRuleScribe() {
             override fun _parseText(value: String, dataType: ICalDataType?, parameters: ICalParameters, context: ParseContext): ExceptionRule {
-                text.addRule(value, context)
+                text.addRule(value, parameters, context)
                 return super._parseText(value, dataType, parameters, context)
             }
         })
