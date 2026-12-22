@@ -71,4 +71,45 @@ class CalendarTest {
         assertFalse("original suppressed: $rows", "09:00 2026-09-14 Standup" in rows)
         assertTrue("next week intact: $rows", "09:00 2026-09-21 Standup" in rows)
     }
+
+    /** What starts here in the two weeks from Monday 26 October 2026; Toronto's clocks go back on 1 November. */
+    private fun starts(vararg parts: String): List<String> {
+        val first = LocalDate.of(2026, 10, 26).atStartOfDay(zone)
+        return expand(ical(*parts), Cal.WORK, first, first.plusDays(14)).map { "${it.start.dayOfWeek} ${it.start.format(HHMM)} ${it.summary}" }
+    }
+
+    private fun weekly(start: String, rule: String = "FREQ=WEEKLY") =
+        "BEGIN:VEVENT\r\nUID:z\r\nDTSTAMP:20260901T000000Z\r\nDTSTART$start\r\nDURATION:PT1H\r\nRRULE:$rule\r\nSUMMARY:Call\r\nEND:VEVENT\r\n"
+
+    @Test
+    fun seriesKeepsItsHourAcrossAClockChange() {
+        val expected = listOf("MONDAY 21:00 Call", "MONDAY 22:00 Call")
+        assertEquals(expected, starts(weekly(";TZID=America/Toronto:20260907T090000")))
+        // The same series through a zone that the feed defines itself.
+        val eastern = "BEGIN:VTIMEZONE\r\nTZID:Eastern Standard Time\r\n" +
+            "BEGIN:STANDARD\r\nDTSTART:16010101T020000\r\nTZOFFSETFROM:-0400\r\nTZOFFSETTO:-0500\r\nRRULE:FREQ=YEARLY;BYDAY=1SU;BYMONTH=11\r\nEND:STANDARD\r\n" +
+            "BEGIN:DAYLIGHT\r\nDTSTART:16010101T020000\r\nTZOFFSETFROM:-0500\r\nTZOFFSETTO:-0400\r\nRRULE:FREQ=YEARLY;BYDAY=2SU;BYMONTH=3\r\nEND:DAYLIGHT\r\nEND:VTIMEZONE\r\n"
+        assertEquals(expected, starts(eastern, weekly(";TZID=Eastern Standard Time:20260907T090000")))
+    }
+
+    @Test
+    fun seriesKeepsItsWeekdayInItsOwnZone() {
+        // Monday evening in Toronto, and late Monday in UTC, are Tuesday morning here.
+        assertEquals(listOf("TUESDAY 09:00 Call", "TUESDAY 10:00 Call"), starts(weekly(";TZID=America/Toronto:20260907T210000", "FREQ=WEEKLY;BYDAY=MO")))
+        assertEquals(listOf("TUESDAY 06:00 Call", "TUESDAY 06:00 Call"), starts(weekly(":20260907T220000Z", "FREQ=WEEKLY;BYDAY=MO")))
+    }
+
+    @Test
+    fun seriesWithoutAUsableZoneRepeatsInTheMirrorsOwn() {
+        val expected = listOf("MONDAY 09:00 Call", "MONDAY 09:00 Call")
+        assertEquals(expected, starts(weekly(":20260907T090000", "FREQ=WEEKLY;BYDAY=MO")))
+        assertEquals(expected, starts(weekly(";TZID=Nowhere/Land:20260907T090000", "FREQ=WEEKLY;BYDAY=MO")))
+    }
+
+    @Test
+    fun overrideReplacesItsOccurrenceInAnotherZone() {
+        val moved = "BEGIN:VEVENT\r\nUID:z\r\nDTSTAMP:20260901T000000Z\r\nRECURRENCE-ID;TZID=America/Toronto:20261102T210000\r\nDTSTART;TZID=America/Toronto:20261102T180000\r\nDURATION:PT1H\r\nSUMMARY:Call (moved)\r\nEND:VEVENT\r\n"
+        val rows = starts(weekly(";TZID=America/Toronto:20260907T210000", "FREQ=WEEKLY;BYDAY=MO"), moved)
+        assertEquals(listOf("TUESDAY 09:00 Call", "TUESDAY 07:00 Call (moved)"), rows)
+    }
 }

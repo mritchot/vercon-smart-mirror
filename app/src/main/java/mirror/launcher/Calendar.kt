@@ -1,6 +1,8 @@
 package mirror.launcher
 
 import biweekly.Biweekly
+import biweekly.ICalendar
+import biweekly.property.DateStart
 import biweekly.util.ICalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -47,7 +49,6 @@ internal fun expand(text: String, cal: Cal, from: ZonedDateTime, to: ZonedDateTi
     // A 200 that is not a calendar (a captive portal, an interstitial) must not read as an empty feed.
     val ical = Biweekly.parse(text).first() ?: throw IllegalStateException("no calendar in the response")
     val zone: ZoneId = from.zone
-    val tz = TimeZone.getTimeZone(zone)
     val overrides = HashSet<String>()
     for (e in ical.events) {
         val rid = e.recurrenceId?.value ?: continue
@@ -72,7 +73,7 @@ internal fun expand(text: String, cal: Cal, from: ZonedDateTime, to: ZonedDateTi
             }
         }
         val isOverride = e.recurrenceId != null
-        val iterator = e.getDateIterator(tz)
+        val iterator = e.getDateIterator(seriesZone(ical, startProp))
         // Skip ahead, keeping long events that started before the window.
         iterator.advanceTo(Date(fromDate.time - duration.toMillis()))
         var guard = 0
@@ -99,3 +100,11 @@ internal fun expand(text: String, cal: Cal, from: ZonedDateTime, to: ZonedDateTi
     }
     return out.sortedWith(compareBy({ it.start.toInstant() }, { !it.allDay }, { it.summary }))
 }
+
+/**
+ * The zone a series repeats in: its own, so that its weekday and hour hold there across a
+ * clock change. biweekly reads a floating time, a date, and an unknown zone in the default one.
+ */
+private fun seriesZone(ical: ICalendar, start: DateStart): TimeZone =
+    ical.timezoneInfo.getTimezone(start)?.timeZone
+        ?: if (start.value.rawComponents?.isUtc == true) TimeZone.getTimeZone("UTC") else TimeZone.getDefault()
