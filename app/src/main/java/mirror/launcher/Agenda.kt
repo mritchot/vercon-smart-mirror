@@ -158,16 +158,29 @@ fun rememberCalendar(context: Context, store: ConfigStore, refreshKey: Int, netw
             // A process can keep failing name resolution long after Wi-Fi returns;
             // a relaunch is the one cure seen to work, so take it after repeated
             // failures, and only with the mirror in front: a relaunch clears the
-            // task, which would close a call screen or a pairing dialog.
-            if (failures >= RELAUNCH_AFTER_FAILURES && pm.isInteractive && Foreground.mirror && status.any { it.error == "UnknownHostException" }) {
-                Log.w("Mirror", "feeds unresolved $failures times, relaunching")
-                CrashGuard.relaunch()
+            // task, which would close a call screen or a pairing dialog. It also
+            // lights the panel, so a dark one is left alone. Without a network it
+            // would cure nothing and only put off the next one.
+            if (failures >= RELAUNCH_AFTER_FAILURES && networksUp.isNotEmpty() && pm.isInteractive && !Foreground.shroud && Foreground.mirror && status.any { it.error == "UnknownHostException" }) {
+                val nowMs = System.currentTimeMillis()
+                if (relaunchDue(nowMs, store.lastRelaunch(), store.load())) {
+                    Log.w("Mirror", "feeds unresolved $failures times, relaunching")
+                    store.setLastRelaunch(nowMs)
+                    CrashGuard.relaunch()
+                }
             }
             delay(if (anyFailed) RETRY_MS else REFRESH_MS)
         }
     }
     return state
 }
+
+/**
+ * A fresh process starts the dim and sleep times over, so the next relaunch waits an hour longer
+ * than the panel needs to go dark. A clock that has been set back does not hold it up.
+ */
+internal fun relaunchDue(nowMs: Long, lastMs: Long, cfg: ConfigValues): Boolean =
+    nowMs < lastMs || nowMs - lastMs >= (maxOf(cfg.dimMinutes, cfg.sleepMinutes) + 60) * 60_000L
 
 fun List<Event>.inMode(mode: Mode): List<Event> = when (mode) {
     Mode.ALL -> this

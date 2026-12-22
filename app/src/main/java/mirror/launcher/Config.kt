@@ -109,6 +109,14 @@ class ConfigStore(context: Context) {
     fun setPhoneIp(ip: String?) {
         prefs.edit().putString("phone_ip", ip).apply()
     }
+
+    // What has to outlive the process is written with commit(): the next line may end it.
+
+    /** When the app last relaunched itself, in epoch milliseconds; 0 = never. */
+    fun lastRelaunch(): Long = prefs.getLong("last_relaunch", 0L)
+    fun setLastRelaunch(at: Long) {
+        prefs.edit().putLong("last_relaunch", at).commit()
+    }
 }
 
 /** Minutes since Monday 00:00, the unit the weekly window is measured in. */

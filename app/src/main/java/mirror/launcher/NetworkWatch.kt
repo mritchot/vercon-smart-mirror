@@ -12,6 +12,10 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import java.util.concurrent.ConcurrentHashMap
+
+/** The networks that are there now, as [rememberNetworkVersion] hears of them. */
+val networksUp: MutableSet<Network> = ConcurrentHashMap.newKeySet()
 
 /**
  * Counts network arrivals so fetch loops can restart the moment Wi-Fi comes
@@ -27,7 +31,12 @@ fun rememberNetworkVersion(): State<Int> {
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
                 Log.i("Mirror", "network available")
+                networksUp.add(network)
                 version.intValue++
+            }
+
+            override fun onLost(network: Network) {
+                networksUp.remove(network)
             }
         }
         val request = NetworkRequest.Builder().addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build()

@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -112,6 +113,7 @@ fun MirrorScreen() {
     // wakes the panel never reaches the app, so a resume counts as a touch, and the
     // phone coming home wakes it.
     var shroud by remember { mutableStateOf(false) }
+    SideEffect { Foreground.shroud = shroud }
     var wasAsleep by remember { mutableStateOf(false) }
     LaunchedEffect(screen) {
         if (screen == Screen.SLEEP) {

@@ -10,9 +10,13 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 
-/** Whether the mirror's own activity is in front, for loops that only matter when it is not. */
+/** What the code outside the screen needs to know about it. */
 object Foreground {
+    /** Whether the mirror's own activity is in front, for loops that only matter when it is not. */
     @Volatile var mirror = false
+
+    /** Whether the black shroud stands in for a display that cannot switch itself off (see Sleeper). */
+    @Volatile var shroud = false
 }
 
 class MainActivity : ComponentActivity() {
