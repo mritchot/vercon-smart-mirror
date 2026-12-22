@@ -8,6 +8,7 @@ import biweekly.component.VTimezone
 import biweekly.io.ICalTimeZone
 import biweekly.io.text.ICalReader
 import biweekly.property.DateStart
+import biweekly.property.Daylight
 import biweekly.property.ExceptionRule
 import biweekly.property.RecurrenceProperty
 import biweekly.property.RecurrenceRule
@@ -52,6 +53,7 @@ class FeedStatus(val cal: Cal, val configured: Boolean, val lastOk: ZonedDateTim
 private const val FEED_BYTES = 5_000_000 // parsed, about twelve times as much on a heap of 128 MB
 private const val INTERVAL_MAX = 10_000
 private const val ZONE_RULES = 1_000 // in all its time zones together, which need two each
+private const val OLD_CHANGES = 100 // DAYLIGHT lines of the older vCalendar form, one for each year
 private const val SERIES_SKIPPED = 50_000 // steps before the window; a daily series takes 137 years
 private const val SERIES_SHOWN = 2_000
 private const val SERIES_MS = 5_000L
@@ -151,6 +153,8 @@ private fun seriesZone(ical: ICalendar, start: DateStart): TimeZone =
 private class FeedReader(text: String, private val checkTime: () -> Unit) : ICalReader(text) {
     override fun _readNext(): ICalendar? = super._readNext()?.also { ical ->
         for (e in ical.events) refuseRules(e, ::tooMuch)
+        // The library builds a time zone from these only after this, and takes every event through all of them.
+        if (ical.getProperties(Daylight::class.java).size > OLD_CHANGES) throw IOException("too many clock changes in the calendar")
         val zones = ical.removeComponents(VTimezone::class.java).associateBy { it.timezoneId?.value }
         val changes = zones.values.flatMap { it.standardTimes + it.daylightSavingsTime }
         // A single date takes the library through every rule of its zone, and nothing can stop it there.

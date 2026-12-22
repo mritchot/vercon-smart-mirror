@@ -192,6 +192,17 @@ class CalendarTest {
         assertEquals(listOf("Call"), expand(ical(event), Cal.WORK, from, to).map { it.summary })
     }
 
+    @Test
+    fun oldCalendarFormHasALimitOnClockChanges() {
+        val event = timed("v", "20260914T090000", "20260914T100000", "Call")
+        fun old(changes: Int) = expand(
+            ical("DAYLIGHT:TRUE;+09;20260405T020000;20261025T020000;S;D\r\n".repeat(changes), event).replace("VERSION:2.0", "VERSION:1.0"),
+            Cal.WORK, from, to,
+        )
+        assertEquals(1, old(100).size)
+        assertThrows(IOException::class.java) { old(101) }
+    }
+
     /** The days of September 2026 on which the only event of a feed shows. */
     private fun days(event: String): List<Int> {
         val e = expand(ical(event), Cal.PERSONAL, from, to).single()
