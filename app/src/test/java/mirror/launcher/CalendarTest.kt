@@ -149,6 +149,7 @@ class CalendarTest {
         val often = listOf(
             ";BYDAY=MO,TU,WE,TH,FR,SA,SU", ";BYDAY=SU", ";BYMONTH=3;BYDAY=SU", ";BYMONTHDAY=8", ";BYDAY=SU;BYMONTHDAY=1,2,3,4,5,6,7",
             ";BYMONTH=3;BYMONTHDAY=1,2", ";BYYEARDAY=1,2", ";BYMONTH=3;BYDAY=SU;BYMONTHDAY=1,2,3,4,5,6,7,8", ";BYWEEKNO=1", ";BYWEEKNO=1,2;BYDAY=SU", ";BYMONTH=1,2",
+            ";BYDAY=0SU",
         )
         for (rule in often) {
             assertEquals(rule, listOf("MONDAY 09:00 Call"), call(rule))

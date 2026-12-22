@@ -212,7 +212,7 @@ private class FeedReader(text: String, private val checkTime: () -> Unit) : ICal
             listOf(r.byMonth, r.byWeekNo, r.byDay, r.byHour, r.byMinute, r.bySecond).all { it.size <= 1 } &&
             (r.byMonthDay.isEmpty() || r.byMonth.isNotEmpty()) &&
             if (weekday == null) days <= 1 && r.byWeekNo.isEmpty()
-            else days <= 7 && (weekday.num != null || days > 0 || r.byWeekNo.isNotEmpty() || r.bySetPos.size == 1)
+            else days <= 7 && ((weekday.num ?: 0) != 0 || days > 0 || r.byWeekNo.isNotEmpty() || r.bySetPos.size == 1)
     }
 }
 
