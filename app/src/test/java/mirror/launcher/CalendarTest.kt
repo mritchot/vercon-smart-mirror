@@ -9,6 +9,7 @@ import org.junit.Test
 import java.io.IOException
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.TimeZone
 
 /** Feed expansion under the mirror's own zone, where a date-only value is eight hours from UTC. */
@@ -172,6 +173,19 @@ class CalendarTest {
         // Every date of this one costs the library a month of minutes.
         val slow = "FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR,SA,SU;BYHOUR=${(0..23).joinToString(",")};BYMINUTE=${(0..58).joinToString(",")};BYSETPOS=-1"
         assertEquals(listOf("Dinner"), expand(ical(weekly(":00010101T090000", slow), other), Cal.WORK, from, to, seriesMs = 100).map { it.summary })
+        // The library looks for one that is not excluded in a single step.
+        val excluded = List(24_000) { LocalDate.of(1600, 2, 1).plusMonths(it.toLong()).minusDays(1).format(DateTimeFormatter.BASIC_ISO_DATE) + "T235800" }
+        val empty = weekly(":16000101T090000", slow).replace("SUMMARY", "EXDATE:${excluded.joinToString(",")}\r\nSUMMARY")
+        assertEquals(listOf("Dinner"), expand(ical(empty, other), Cal.WORK, from, to, seriesMs = 100).map { it.summary })
+    }
+
+    @Test
+    fun excludedDatesAreLeftOut() {
+        fun without(start: String, dates: String) = starts(weekly(start).replace("SUMMARY", "EXDATE$dates\r\nSUMMARY"))
+        val toronto = ";TZID=America/Toronto:20260907T090000"
+        assertEquals(listOf("MONDAY 22:00 Call"), without(toronto, ";TZID=America/Toronto:20261019T090000,20261026T090000"))
+        assertEquals(listOf("MONDAY 21:00 Call"), without(toronto, ":20261102T140000Z\r\nEXDATE:20261102T130000Z"))
+        assertEquals(listOf("MONDAY 00:00 Call"), without(";VALUE=DATE:20260907", ";VALUE=DATE:20261102"))
     }
 
     @Test(timeout = 20_000)

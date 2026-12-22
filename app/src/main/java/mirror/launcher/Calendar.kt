@@ -16,6 +16,7 @@ import biweekly.io.text.ICalReader
 import biweekly.parameter.ICalParameters
 import biweekly.property.DateStart
 import biweekly.property.Daylight
+import biweekly.property.ExceptionDates
 import biweekly.property.ExceptionRule
 import biweekly.property.RecurrenceProperty
 import biweekly.property.RecurrenceRule
@@ -79,7 +80,7 @@ private val expanding = Mutex()
 /**
  * Downloads one iCal feed and expands it into events between [from] and [to].
  * Recurring series are iterated; overridden occurrences (RECURRENCE-ID) replace
- * the generated ones; EXDATEs are honoured by the iterator.
+ * the generated ones; excluded dates (EXDATE, EXRULE) are left out.
  */
 suspend fun fetchEvents(url: String, cal: Cal, from: ZonedDateTime, to: ZonedDateTime): List<Event> {
     val text = withContext(Dispatchers.IO) {
@@ -322,9 +323,10 @@ private fun dates(e: VEvent, start: ICalDate, zone: TimeZone, first: Date, last:
         }
         return shown
     }
-    // Exception rules are walked on their own. Left in the event, one that excludes every
-    // date would keep the library looking for the next date for good.
+    // Left in the event, rules or dates that exclude every date would keep the library looking
+    // for the next one for hours, or for good. The exception rules are walked on their own.
     val exceptions = e.removeProperties(ExceptionRule::class.java)
     val excluded = exceptions.flatMapTo(HashSet()) { walk(it.getDateIterator(start, zone), listOf(it)) }
+    e.removeProperties(ExceptionDates::class.java).forEach { property -> property.values.mapTo(excluded) { Date(it.time) } }
     return walk(e.getDateIterator(zone), e.getProperties(RecurrenceRule::class.java)).filter { it !in excluded }
 }
