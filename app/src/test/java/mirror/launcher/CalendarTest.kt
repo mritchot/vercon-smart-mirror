@@ -222,6 +222,11 @@ class CalendarTest {
         for (line in listOf("RRULE:MP1 " + "1 ".repeat(2_000) + "MO ".repeat(2_000) + "#0", "RRULE" + ";A".repeat(2_000) + ":" + "#1".repeat(2_000))) {
             assertThrows(IOException::class.java) { expand(ical("BEGIN:VEVENT\r\n$line\r\nEND:VEVENT\r\n").replace("VERSION:2.0", "VERSION:1.0"), Cal.WORK, from, to) }
         }
+        val rule = "BEGIN:STANDARD\r\nDTSTART:00010101T020000\r\nTZOFFSETFROM:+0900\r\nTZOFFSETTO:+0800\r\nRRULE:FREQ=YEARLY\r\nEND:STANDARD\r\n"
+        val zone = "BEGIN:VTIMEZONE\r\nTZID:Z\r\n" + rule.repeat(500) + "END:VTIMEZONE\r\n"
+        val event = "BEGIN:VEVENT\r\n" + "A:\r\n".repeat(200_000) + "END:VEVENT\r\n"
+        assertEquals(0, expand(ical(event), Cal.WORK, from, to).size)
+        assertThrows(IOException::class.java) { expand(ical(zone, event), Cal.WORK, from, to) }
         assertEquals(0, read("XML:<a xmlns=\"urn:a\"/>\r\n").size)
         val ordinary = "BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT30M\r\nEND:VALARM\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nDTSTART:20250901T010000Z\r\nDTEND:20250901T020000Z\r\n" +
             "DTSTAMP:20260901T010203Z\r\nUID:040000008200E00074C5B7101A82E008@example.com\r\nSEQUENCE:0\r\nSTATUS:CONFIRMED\r\nSUMMARY:Standup, room 4\r\nTRANSP:OPAQUE\r\n" +

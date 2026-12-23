@@ -68,6 +68,7 @@ private const val RULES_MAX = 5 // of a kind in one event, which needs one; the 
 private const val INTERVAL_MAX = 10_000
 private const val NUMBERS_MAX = 100 // of days in one rule; a month has 31, a week 7
 private const val ZONE_RULES = 500 // in all its time zones together, which need two each
+private const val ZONE_RULE_BYTES = 100_000L // one date for each year up to 2100
 private const val OLD_CHANGES = 100 // DAYLIGHT lines of the older vCalendar form, one for each year
 private const val SERIES_SKIPPED = 50_000 // steps before the window; a daily series takes 137 years
 private const val SERIES_SHOWN = 2_000
@@ -202,9 +203,7 @@ private class FeedText(text: String, val checkTime: () -> Unit) : StringReader(t
  * Reads a feed without the rules that repeat every minute or second; such an event shows once.
  * The library steps through a rule date by date, and for a time zone it does so while it reads.
  */
-private class FeedReader(text: FeedText) : ICalReader(text) {
-    private val checkTime = text.checkTime
-
+private class FeedReader(private val text: FeedText) : ICalReader(text) {
     init {
         // Nothing here needs these lines. The library makes a document of 10 KB of each of the first kind, and a whole alarm of each of the others.
         for (name in listOf("XML", "AALARM", "DALARM", "MALARM", "PALARM")) registerScribe(RawPropertyScribe(name))
@@ -235,15 +234,17 @@ private class FeedReader(text: FeedText) : ICalReader(text) {
         // A single date takes the library through every rule of its zone, and nothing can stop it there.
         val rules = changes.sumOf { it.getProperties(RecurrenceRule::class.java).size }
         if (rules > ZONE_RULES) throw IOException("too many time zone rules in the calendar")
+        text.add(rules * ZONE_RULE_BYTES)
         for (change in changes) {
             // Not meant for a clock change; one that excludes every date would keep the library looking for good.
             change.removeProperties(ExceptionRule::class.java)
             refuseRules(change) { tooMuch(it) || !onceAYear(it) }
         }
         // The library asks here for a zone that is no longer in the feed, without the slash
-        // that a name may start with.
+        // that a name may start with, and every zone it gets keeps a table of all its dates.
         val known = globalTimezoneIdResolver
-        setGlobalTimezoneIdResolver { id -> (zones[id] ?: zones["/$id"])?.let { FeedZone(it, checkTime) } ?: known.resolve(id) }
+        val built = zones.mapValues { lazy { FeedZone(it.value, text.checkTime) } }
+        setGlobalTimezoneIdResolver { id -> (built[id] ?: built["/$id"])?.value ?: known.resolve(id) }
     }
 
     /** All rules come out and the good ones go back in, because the library takes a single one out by a search through all. */
